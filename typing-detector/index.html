@@ -1,0 +1,2463 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="light"/>
+<link rel="icon" href="data:,"/>
+<title>تشخیص تایپ از حرکت انگشت</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:"Vazirmatn",-apple-system,BlinkMacSystemFont,Tahoma,sans-serif;background:#000;color:#f5f5f7;overflow-x:hidden;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));-webkit-font-smoothing:antialiased}
+::selection{background:#b3d7ff}
+main{width:min(1024px,100% - 48px);margin-inline:auto;padding:36px 0 56px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+@media(max-width:640px){main{width:calc(100% - 40px);padding:24px 0 44px}}
+</style>
+</head>
+<body>
+<main>
+<h1 class="sr-only">تشخیص تایپ از حرکت انگشت</h1>
+<div id="typing-tool"></div>
+<template id="typing-tool-template"><style>
+  :host{
+    --bg:#eef1f6; --bg2:#e2e8f2; --card:#ffffff; --ink:#101828; --muted:#5b6b82;
+    --line:#d7dee9; --accent:#0e9f8a; --accent2:#2563eb; --accent-ink:#ffffff;
+    --phone:#0b1220; --screen:#f4f7fb; --kb:#dfe5ee; --key:#ffffff; --key-ink:#17233a;
+    --key-fn:#c3cede; --bubble:#ffffff; --chip:#eef4ff; --warn:#b45309; --good:#0e9f8a;
+    --shadow:0 24px 60px rgba(16,24,40,.16), 0 4px 14px rgba(16,24,40,.08);
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :host{
+      --bg:#0a0f1a; --bg2:#0e1626; --card:#121c2e; --ink:#eef2f9; --muted:#9db0c9;
+      --line:#243350; --accent:#2dd4bf; --accent2:#60a5fa; --accent-ink:#04241f;
+      --phone:#05080f; --screen:#0d1524; --kb:#1a2740; --key:#2a3a5c; --key-ink:#eef2f9;
+      --key-fn:#1d2c49; --bubble:#182642; --chip:#1b2c4d; --warn:#fbbf24; --good:#2dd4bf;
+      --shadow:0 24px 60px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  button{font-family:inherit;cursor:pointer}
+  button,input,select{min-height:36px}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 18px 56px}
+
+  header.hero{max-width:760px;margin:6px 0 26px}
+  .hero h1{font-size:clamp(28px,5vw,44px);font-weight:900;line-height:1.35;margin:0 0 10px;letter-spacing:-.01em}
+  .hero h1 .grad{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p{margin:0;color:var(--muted);font-size:clamp(15px,2.4vw,17.5px)}
+  .badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .badge{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);
+    border-radius:999px;padding:5px 13px;font-size:13px;font-weight:700;color:var(--muted)}
+  .badge svg{width:15px;height:15px;stroke:var(--accent)}
+
+  .stage{display:grid;grid-template-columns:minmax(320px,430px) 1fr;gap:26px;align-items:start}
+  @media (max-width:900px){.stage{grid-template-columns:1fr}}
+
+  /* ---------- phone ---------- */
+  .phone{background:var(--phone);border-radius:44px;padding:12px;box-shadow:var(--shadow);position:sticky;top:18px}
+  @media (max-width:900px){.phone{position:static;max-width:460px;margin:0 auto;width:100%}}
+  .screen{background:var(--screen);border-radius:34px;overflow:hidden;display:flex;flex-direction:column}
+  .notch{width:110px;height:22px;background:var(--phone);border-radius:0 0 14px 14px;margin:0 auto;flex:none}
+  .cambox{position:relative;margin:10px 12px 0;border-radius:18px;overflow:hidden;background:#0b1220;aspect-ratio:4/3;flex:none}
+  .cambox video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+  .cambox.mirrored video,.cambox.mirrored canvas{transform:scaleX(-1)}
+  .cambox.live video{display:block}
+  .cambox canvas{position:absolute;inset:0;width:100%;height:100%}
+  .cambox.calibrating{cursor:crosshair;outline:3px solid var(--accent);outline-offset:-3px}
+  .cam-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    color:#c7d5ec;text-align:center;padding:18px;background:radial-gradient(120% 120% at 50% 0%,#1c2c4d 0%,#0b1220 70%)}
+  .cambox.live .cam-empty{display:none}
+  .cam-empty svg{width:52px;height:52px;stroke:#7dd3c8;fill:none;stroke-width:1.4}
+  .cam-empty b{font-size:16px;color:#fff}
+  .cam-empty span{font-size:13px;line-height:1.8;max-width:300px}
+  .status{position:absolute;top:10px;inset-inline-start:10px;z-index:3;display:inline-flex;align-items:center;gap:7px;
+    background:rgba(5,10,20,.62);color:#e8f0fd;border-radius:999px;padding:3px 12px;font-size:12.5px;font-weight:700;backdrop-filter:blur(6px)}
+  .status i{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
+  .status.on i{background:#2dd4bf;box-shadow:0 0 0 4px rgba(45,212,191,.25)}
+  .status.err i{background:#f87171}
+  .pinch-meter{position:absolute;bottom:10px;inset-inline:12px;z-index:3;display:none;align-items:center;gap:8px;color:#dbe7fa;font-size:12px;font-weight:700}
+  .cambox.live .pinch-meter{display:flex}
+  .pinch-track{flex:1;height:7px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+  .pinch-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#2dd4bf,#60a5fa);transition:width .06s linear}
+
+  .output{margin:12px 12px 0;min-height:86px}
+  .bubble{background:var(--bubble);border:1px solid var(--line);border-radius:18px 18px 6px 18px;padding:12px 16px;box-shadow:0 2px 8px rgba(16,24,40,.05)}
+  .bubble .lbl{font-size:11.5px;font-weight:800;color:var(--accent);margin-bottom:2px}
+  .bubble .txt{font-size:21px;font-weight:700;line-height:1.9;min-height:40px;word-break:break-word;white-space:pre-wrap}
+    .caret{display:inline-block;width:2px;height:1.1em;background:var(--accent);vertical-align:-.18em;animation:blink 1.1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .rawline{margin-top:8px;font-size:13px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .rawline .raw{font-weight:700;color:var(--ink);background:var(--chip);border-radius:8px;padding:1px 10px;min-height:26px;display:inline-flex;align-items:center}
+  .suggests{display:flex;gap:8px;flex-wrap:wrap;margin:10px 12px 0;min-height:38px;align-items:center}
+  .suggests .hint{font-size:12.5px;color:var(--muted);font-weight:700}
+  .sug{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 14px;
+    font-size:15px;font-weight:800;display:inline-flex;gap:7px;align-items:center;transition:border-color .15s,transform .15s}
+  .sug:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .sug small{color:var(--accent);font-weight:800;font-size:12px}
+  .sug.top{border-color:var(--accent);background:var(--chip)}
+
+  /* ---------- keyboard: exact Gboard (light theme, as on the phone) ---------- */
+  .kbwrap{margin-top:10px;background:#e9edf4;padding:4px 6px 10px;position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+  .kbtoolbar{display:flex;align-items:center;height:46px;margin-bottom:2px;pointer-events:none}
+  .kbtoolbar .tool{flex:1;display:flex;align-items:center;justify-content:center;color:#202124}
+  .kbtoolbar svg{width:23px;height:23px;fill:#202124}
+  .kbtoolbar svg[fill="none"]{fill:none}
+  .kbtoolbar .mic{width:40px;height:40px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+  .kbtoolbar .mic svg{width:21px;height:21px}
+  .kbrow{display:flex;gap:5px;margin-bottom:6px}
+  .kbrow:last-child{margin-bottom:0}
+  .key{flex:1 1 0;height:var(--keyH,54px);border:0;border-radius:8px;background:#ffffff;color:#202124;
+    font-size:20px;font-weight:500;display:flex;align-items:center;justify-content:center;position:relative;
+    box-shadow:0 1px 2px rgba(16,24,40,.18);transition:background .1s,color .1s,transform .08s;padding:0}
+  .key svg{width:24px;height:24px;fill:none;stroke:#202124;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .key.fn{background:#d7dbe1;font-size:15px;font-weight:700}
+  .key.white{background:#ffffff}
+  .key.wide{flex:1.55 1 0}
+  .key.numkey{flex:1.5 1 0;border-radius:999px;background:#dde1e7;font-size:16px;font-weight:600;direction:ltr}
+  .key.send{flex:1.5 1 0;border-radius:999px;background:#0b57d0}
+  .key.send svg{stroke:#fff;width:27px;height:27px;stroke-width:2.2}
+  .key.space{flex:3.1 1 0;font-size:15px;font-weight:500;color:#3c4043;background:#ffffff}
+  .key .stack{display:flex;flex-direction:column;align-items:center;line-height:1.05;pointer-events:none}
+  .key .stack svg{width:19px;height:19px}
+  .key .stack small{font-size:15px;font-weight:600}
+  .key .dotstack{display:flex;flex-direction:column;align-items:center;line-height:1;pointer-events:none}
+  .key .dotstack small{font-size:11px;color:#5f6368;height:13px}
+  .key .dotstack b{font-size:19px;line-height:.7}
+  .key.near{background:#bfe9e1;}
+  .key.hot{background:var(--accent);color:var(--accent-ink);transform:translateY(1px)}
+  .key.pop{animation:pop .28s ease}
+  @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
+  .finger{position:absolute;width:34px;height:34px;border-radius:50%;pointer-events:none;z-index:5;
+    border:2.5px solid var(--accent);background:rgba(45,212,191,.22);transform:translate(-50%,-50%);
+    display:none;box-shadow:0 0 0 5px rgba(45,212,191,.15)}
+  .finger::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--accent)}
+  .finger.show{display:block}
+  .finger.tap{animation:tapring .35s ease}
+  @keyframes tapring{0%{box-shadow:0 0 0 0 rgba(45,212,191,.55)}100%{box-shadow:0 0 0 20px rgba(45,212,191,0)}}
+  .trail{position:absolute;inset:0;pointer-events:none;z-index:4}
+  .kbnote{padding:8px 14px 12px;background:#e9edf4;color:#5f6368;font-size:12.5px;text-align:center;font-weight:600}
+
+  /* ---------- side panel ---------- */
+  .panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .advanced>summary{list-style:none;cursor:pointer;background:var(--card);border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px 20px;font-size:16px;font-weight:900}
+  .advanced>summary::-webkit-details-marker{display:none}
+  .advanced>summary::after{content:"▾";float:left;color:var(--muted)}
+  .advanced[open]>summary::after{content:"▴"}
+  .advanced .card{margin-top:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:0 4px 18px rgba(16,24,40,.05)}
+  .card h2{margin:0 0 6px;font-size:18px;font-weight:900}
+  .card p.sub{margin:0 0 14px;color:var(--muted);font-size:14px}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px}
+  .btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:13px;
+    padding:9px 18px;font-size:15px;font-weight:800;display:inline-flex;align-items:center;gap:8px;transition:transform .12s,border-color .12s}
+  .btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;border:0}
+  @media (prefers-color-scheme: dark){.btn.primary{color:#04150f}}
+  .btn[disabled]{opacity:.55;pointer-events:none}
+  .privacy{margin-top:12px;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
+  .privacy svg{width:16px;height:16px;stroke:var(--accent);fill:none;stroke-width:2;flex:none;margin-top:5px}
+
+  .camrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  .camrow label{font-size:14px;font-weight:800}
+  .camrow select{flex:1;min-width:180px;font-family:inherit;font-size:14.5px;font-weight:700;color:var(--ink);
+    background:var(--chip);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+  .angle-flex{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .dial{position:relative;width:104px;height:104px;flex:none;border-radius:50%;border:2px solid var(--line);
+    background:radial-gradient(circle at 50% 50%,var(--chip) 0 58%,transparent 59%)}
+  .dial .axis{position:absolute;left:8px;right:8px;top:50%;border-top:2px dashed var(--muted);opacity:.55}
+  .dial .kbrect{position:absolute;left:16px;right:16px;top:34px;height:36px;border:2.5px solid var(--accent2);
+    border-radius:7px;transition:transform .12s linear}
+  .dial .kbrect::before{content:"";position:absolute;inset:5px;background:repeating-linear-gradient(90deg,var(--line) 0 2px,transparent 2px 12px)}
+  .dial .needle{position:absolute;left:50%;top:50%;width:3px;height:44px;border-radius:3px;background:var(--accent);
+    transform-origin:50% 0;transition:transform .12s linear}
+  .dial .hub{position:absolute;left:50%;top:50%;width:11px;height:11px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%)}
+  .angle-main{flex:1;min-width:230px}
+  .angle-stats b{font-size:20px}
+  .calib-hint{margin-top:12px;font-size:13.5px;color:var(--muted);background:var(--chip);border-radius:12px;padding:10px 14px;line-height:1.9}
+  .calib-hint b{color:var(--ink)}
+  .seg{display:inline-flex;background:var(--chip);border-radius:13px;padding:4px;gap:4px;flex-wrap:wrap}
+  .seg button{border:0;background:transparent;color:var(--muted);border-radius:10px;padding:7px 16px;font-size:14.5px;font-weight:800}
+  .seg button.active{background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(16,24,40,.12)}
+  .ctl-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px}
+  @media (max-width:560px){.ctl-grid{grid-template-columns:1fr}}
+  .ctl label{display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-bottom:4px}
+  .ctl label output{color:var(--accent);font-variant-numeric:tabular-nums}
+  .ctl small{color:var(--muted);font-size:12.5px;display:block;line-height:1.7}
+  input[type=range]{width:100%;accent-color:var(--accent);height:36px;margin:0}
+  .switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+  .switchrow b{font-size:14.5px}
+  .switchrow small{color:var(--muted);font-size:12.5px;display:block;line-height:1.7}
+  .switch{position:relative;width:52px;height:32px;flex:none}
+  .switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:2;min-height:32px}
+  .switch i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .18s}
+  .switch i::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .18s}
+  .switch input:checked + i{background:var(--accent)}
+  .switch input:checked + i::after{transform:translateX(-20px)}
+  html[dir=rtl] .switch input:checked + i::after{transform:translateX(-20px)}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat{background:var(--chip);border-radius:15px;padding:12px 8px;text-align:center}
+  .stat b{display:block;font-size:23px;font-weight:900;line-height:1.4;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12.5px;color:var(--muted);font-weight:700}
+
+  .cand{display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px dashed var(--line)}
+  .cand:last-child{border-bottom:0}
+  .cand .ch{width:40px;height:40px;flex:none;border-radius:11px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:900}
+  .cand .bar{flex:1;height:9px;border-radius:99px;background:var(--line);overflow:hidden}
+  .cand .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .15s}
+  .cand .pc{width:52px;text-align:left;font-weight:800;font-variant-numeric:tabular-nums;font-size:14px}
+  .empty{color:var(--muted);font-size:14px;padding:6px 0}
+
+  .history{display:flex;flex-wrap:wrap;gap:7px}
+  .htap{background:var(--chip);border-radius:10px;padding:3px 11px;font-size:14px;font-weight:800;display:inline-flex;gap:6px;align-items:center}
+  .htap small{color:var(--accent);font-size:11.5px}
+
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+  @media (max-width:900px){.steps{grid-template-columns:1fr 1fr}}
+  @media (max-width:520px){.steps{grid-template-columns:1fr}}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .step .n{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;margin-bottom:10px}
+  .step h3{margin:0 0 5px;font-size:16px;font-weight:900}
+  .step p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.85}
+  .limits{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+  .limits h3{margin:0 0 6px;font-size:16px;font-weight:900}
+  .limits p{margin:0;color:var(--muted);font-size:14px}
+  footer{margin-top:30px;color:var(--muted);font-size:13px;text-align:center}
+  .toast{position:fixed;bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));inset-inline:0;
+    display:flex;justify-content:center;pointer-events:none;z-index:50;opacity:0;transform:translateY(8px);transition:all .25s}
+  .toast.show{opacity:1;transform:none}
+  .toast span{background:var(--ink);color:var(--bg);border-radius:999px;padding:9px 20px;font-weight:800;font-size:14px;box-shadow:var(--shadow)}
+  /* keyboard flavours selected by the detected phone model */
+  .kbwrap.kb-ios{background:#d3d6dd}
+  .kb-ios .key{border-radius:6px;box-shadow:0 1px 0 rgba(0,0,0,.35)}
+  .kb-ios .key.fn{background:#aeb4bf;color:#111}
+  .kb-ios .key.numkey{border-radius:6px;flex:1.45 1 0;background:#aeb4bf}
+  .kb-ios .key.space{flex:3.4 1 0}
+  .screen:has(.kb-ios) .kbnote{background:#d3d6dd}
+  .kbwrap.kb-samsung{background:#e8ebef}
+  .kb-samsung .key{border-radius:7px;box-shadow:0 1px 2px rgba(16,24,40,.14)}
+  .kb-samsung .key.fn{background:#ccd3dd}
+  .kb-samsung .key.numkey{border-radius:7px;flex:1.3 1 0;background:#ccd3dd}
+  .kb-samsung .key.send{background:#2f6fed;border-radius:7px;flex:1.3 1 0}
+  .kb-samsung .kbtoolbar .tool.translate{display:none}
+  .screen:has(.kb-samsung) .kbnote{background:#e8ebef}
+
+  /* phone-model detection step */
+  .flow{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+  .flowstep{flex:1;min-width:92px;text-align:center;background:var(--chip);color:var(--muted);
+    border:1.5px solid transparent;border-radius:12px;padding:7px 6px;font-size:13.5px;font-weight:800}
+  .flowstep.active{border-color:var(--accent);color:var(--ink)}
+  .flowstep.done{background:color-mix(in srgb,var(--accent) 22%,var(--chip));color:var(--ink)}
+  .model-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  @media (max-width:560px){.model-grid{grid-template-columns:1fr}}
+  .model-btn{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:13px;
+    padding:9px 12px;text-align:right;font-size:14.5px;font-weight:800;line-height:1.6}
+  .model-btn small{display:block;color:var(--muted);font-weight:600;font-size:12.5px}
+  .model-btn.active{border-color:var(--accent);background:var(--chip)}
+  .feature-list{margin:10px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--muted);line-height:1.95}
+  .feature-list b{color:var(--ink)}
+  .guess-warn{margin-top:10px;background:color-mix(in srgb,var(--warn) 14%,var(--card));
+    border:1.5px solid var(--warn);border-radius:12px;padding:9px 14px;font-size:14px;font-weight:700;line-height:1.9}
+  .key.target{outline:3px solid var(--warn);outline-offset:-3px;animation:targetpulse 1s ease infinite}
+  @keyframes targetpulse{50%{outline-color:var(--accent)}}
+  .trainbar{display:none;margin:10px 12px 0;background:var(--chip);border:1.5px solid var(--accent);
+    border-radius:14px;padding:9px 14px;font-size:14.5px;font-weight:800;text-align:center}
+  .trainbar.show{display:block}
+  .calib-status{margin-top:12px;font-size:13.5px;line-height:1.9;border:1px dashed var(--accent);
+    border-radius:12px;padding:10px 14px;color:var(--muted)}
+  .calib-hint:empty,.calib-status:empty{display:none}
+  .quality{margin-top:12px;font-size:13.5px;font-weight:700;color:var(--muted);background:var(--chip);
+    border-radius:12px;padding:9px 14px;line-height:1.9}
+  @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  @media (max-width:480px){
+    .wrap{padding:20px 12px 44px}
+    .key{height:calc(var(--keyH,54px) - 4px);font-size:17px;border-radius:7px}
+    .key.fn{font-size:13.5px}
+    .kbtoolbar{height:42px}
+    .kbrow{gap:4px}
+    .bubble .txt{font-size:19px}
+    .card{padding:16px}
+  }
+
+  /* page theme */
+  :host{display:block;font-family:"Vazirmatn",-apple-system,BlinkMacSystemFont,Tahoma,sans-serif;
+    color:var(--ink);line-height:1.75;text-align:right;
+    --accent:#0071e3;--accent2:#a259ff;--radius:28px;--line:#e3e3e8;--card:#f5f5f7;--chip:#e8e8ed}
+  @media (prefers-color-scheme: dark){:host{--card:#161617;--chip:#1d1d1f;--line:#424245}}
+  .wrap{max-width:none;margin:0;padding:0}
+  .stage{gap:20px}
+  .phone{top:24px;border:1px solid #333336;border-radius:52px;padding:12px}
+  .screen{border-radius:42px}
+  .panel{gap:20px}
+  .card,.advanced>summary{border:0;box-shadow:none;padding:28px}
+  .advanced>summary{padding:20px 28px}
+  .card h2{font-size:21px;font-weight:800}
+  .btn{border-radius:980px;padding:10px 20px;min-height:44px;background:#fff}
+  @media (prefers-color-scheme: dark){.btn{background:#1d1d1f}}
+  .btn.primary{color:#fff!important;background:var(--accent)}
+  .btn.primary:hover{background:#0077ed}
+  #scanBtn{width:100%;justify-content:center;min-height:54px;font-size:17px}
+  .seg{border-radius:980px}
+  .seg button{border-radius:980px;min-height:38px}
+  .camrow select{border-radius:980px;padding:10px 16px}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+  @media (max-width:640px){.card{padding:22px}.phone{border-radius:44px}.screen{border-radius:34px}}
+</style>
+<div class="wrap">
+
+  <div class="stage">
+    <!-- phone -->
+    <section class="phone" aria-label="گوشی شبیه‌سازی‌شده">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="cambox" id="cambox">
+          <video id="video" playsinline muted></video>
+          <canvas id="skeleton"></canvas>
+          <div class="cam-empty">
+            <svg viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5v-1a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V12m0-4.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1.6a7 7 0 0 1-5.5-2.7L3.6 15a1.6 1.6 0 0 1 2.5-1.9L8 15"/></svg>
+            <b>دوربین خاموش</b>
+          </div>
+          <div class="status" id="status"><i></i><span id="statusTxt">حالت نمایشی</span></div>
+          <div class="pinch-meter"><span>نیشگون</span><div class="pinch-track"><div class="pinch-fill" id="pinchFill"></div></div></div>
+        </div>
+
+        <div class="output">
+          <div class="bubble">
+            <div class="lbl">متن حدس‌زده‌شده</div>
+            <div class="txt" id="outTxt" dir="auto"></div>
+          </div>
+          <div class="rawline"><span>توالی خام کلیدها:</span><span class="raw" id="rawTxt" dir="auto">—</span></div>
+        </div>
+
+        <div class="suggests" id="suggests"></div>
+
+        <div class="trainbar" id="trainBar" role="status"></div>
+        <div class="kbwrap" id="kbwrap">
+          <canvas class="trail" id="trail"></canvas>
+          <div class="kbtoolbar" id="kbtoolbar" dir="ltr" aria-hidden="true">
+            <div class="tool"><span class="mic"><svg viewBox="0 0 24 24"><path d="M12 15a3.2 3.2 0 0 0 3.2-3.2V6.2a3.2 3.2 0 1 0-6.4 0v5.6A3.2 3.2 0 0 0 12 15z"/><path d="M18.6 11.4a6.6 6.6 0 0 1-13.2 0h1.9a4.7 4.7 0 0 0 9.4 0z"/><path d="M11 18.6h2V22h-2z"/></svg></span></div>
+            <div class="tool translate"><svg viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="12" height="12" rx="2.5"/><rect x="10" y="9" width="11.5" height="11.5" rx="2.5" fill="#e9edf4" stroke="#202124" stroke-width="1.6"/><text x="8.4" y="13.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" font-family="Arial,sans-serif">G</text><text x="15.8" y="18.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="#202124">文</text></svg></div>
+            <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="#202124" stroke-width="1.9" stroke-linecap="round"><rect x="5.5" y="4.5" width="13" height="17" rx="2"/><path d="M9.5 4.5V3h5v1.5M9 10h6M9 13.5h6M9 17h4"/></svg></div>
+            <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="#202124" stroke-width="3.1" stroke-linecap="round"><circle cx="12" cy="12" r="3.1" fill="#e9edf4" stroke-width="2.4"/><path d="M12 3.6v2.6M12 17.8v2.6M3.6 12h2.6M17.8 12h2.6M6.1 6.1l1.8 1.8M16.1 16.1l1.8 1.8M17.9 6.1l-1.8 1.8M7.9 16.1l-1.8 1.8"/></svg></div>
+            <div class="tool"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.4" height="7.4" rx="2"/><rect x="13.1" y="3.5" width="7.4" height="7.4" rx="2"/><rect x="3.5" y="13.1" width="7.4" height="7.4" rx="2"/><rect x="13.1" y="13.1" width="7.4" height="7.4" rx="2"/></svg></div>
+          </div>
+          <div id="keyboard"></div>
+          <div class="finger" id="finger"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- side panel -->
+    <section class="panel">
+      <div class="card" id="modelCard">
+        <h2>مدل گوشی</h2>
+        <div class="btnrow">
+          <button class="btn primary" id="scanBtn">
+            <svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3.2"/></svg>
+            اسکن و شروع
+          </button>
+        </div>
+        <div id="guessBox"></div>
+        <div class="model-grid" id="modelGrid" role="group" aria-label="انتخاب دستی مدل گوشی"></div>
+        <div class="quality" id="modelInfo">مدل انتخاب نشده</div>
+      </div>
+
+      <div class="card">
+        <h2>شروع</h2>
+        <div class="btnrow">
+          <button class="btn primary" id="camBtn">
+            <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            فعال‌سازی دوربین پشتی
+          </button>
+          <button class="btn" id="switchCamBtn">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>
+            تعویض دوربین
+          </button>
+          <button class="btn" id="demoBtn">
+            <svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none"/></svg>
+            پخش نمونه‌ی خودکار
+          </button>
+          <button class="btn" id="clearBtn">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+            پاک کردن متن
+          </button>
+          <button class="btn" id="copyBtn">
+            <svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            کپی متن
+          </button>
+        </div>
+        <div class="camrow">
+          <label for="camSelect">دوربین انتخابی</label>
+          <select id="camSelect"><option value="">پیش‌فرض: دوربین پشتی / دوربین دوم</option></select>
+        </div>
+      </div>
+
+      <details class="advanced"><summary>پیشرفته</summary>
+      <div class="card" id="calibCard">
+        <h2>کالیبراسیون</h2>
+        <div class="angle-flex">
+          <div class="dial" aria-hidden="true">
+            <div class="axis"></div>
+            <div class="kbrect" id="dialKb"></div>
+            <div class="needle" id="dialHand"></div>
+            <div class="hub"></div>
+          </div>
+          <div class="angle-main">
+            <div class="stats angle-stats">
+              <div class="stat"><b id="angleHand">—</b><span>زاویه‌ی دست</span></div>
+              <div class="stat"><b id="angleKb">—</b><span>زاویه‌ی کیبورد</span></div>
+              <div class="stat"><b id="angleFix">—</b><span>اصلاح اعمال‌شده</span></div>
+            </div>
+            <div class="switchrow">
+              <div><b>هماهنگ‌سازی خودکار با زاویه</b><small id="tiltTxt">شیب دستگاه دوربین: —</small></div>
+              <label class="switch"><input type="checkbox" id="autoAngle" checked><i></i></label>
+            </div>
+            <div class="ctl">
+              <label>زاویه‌ی دستی کیبورد / اصلاح اضافه <output id="angleManualOut">۰°</output></label>
+              <input type="range" id="angleManual" min="-45" max="45" value="0">
+            </div>
+          </div>
+        </div>
+        <div class="btnrow" style="margin-top:14px">
+          <button class="btn" id="calibBtn">
+            <svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg>
+            کالیبراسیون چهارگوشه‌ی کیبورد
+          </button>
+          <button class="btn" id="trainBtn">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>
+            آموزش سریع ۸ کلید
+          </button>
+          <button class="btn" id="angleResetBtn">بازنشانی کالیبراسیون و آموزش</button>
+        </div>
+        <div class="calib-hint" id="calibHint"></div>
+        <div class="calib-status" id="calibStatus"></div>
+      </div>
+
+      <div class="card">
+        <h2>تنظیمات</h2>
+        <div class="ctl" style="margin-bottom:16px">
+          <label>کیبورد</label>
+          <div class="seg" id="kbSeg">
+            <button data-kb="auto" class="active">خودکار بر اساس مدل</button>
+            <button data-kb="gboard">Gboard</button>
+            <button data-kb="ios">آیفون</button>
+            <button data-kb="samsung">سامسونگ</button>
+          </div>
+        </div>
+        <div class="ctl-grid">
+          <div class="ctl">
+            <label>چیدمان کیبورد</label>
+            <div class="seg" id="layoutSeg">
+              <button data-layout="fa" class="active">فارسی Gboard</button>
+              <button data-layout="en">English</button>
+            </div>
+          </div>
+          <div class="ctl">
+            <label>روش ثبت تپ</label>
+            <div class="seg" id="tapSeg">
+              <button data-tap="smart" class="active">هوشمند</button>
+              <button data-tap="pinch">نیشگون</button>
+              <button data-tap="dwell">مکث روی کلید</button>
+            </div>
+          </div>
+          <div class="ctl">
+            <label>انگشت فعال</label>
+            <div class="seg" id="fingerSeg">
+              <button data-finger="auto" class="active">خودکار</button>
+              <button data-finger="index">اشاره</button>
+              <button data-finger="thumb">شست</button>
+            </div>
+          </div>
+          <div class="ctl">
+            <label>حساسیت نیشگون <output id="sensOut">متوسط</output></label>
+            <input type="range" id="sens" min="20" max="70" value="42">
+          </div>
+          <div class="ctl">
+            <label>بزرگ‌نمایی نقشه <output id="scaleOut">۱٫۰×</output></label>
+            <input type="range" id="scale" min="70" max="160" value="100">
+          </div>
+          <div class="ctl">
+            <label>جابه‌جایی افقی <output id="offxOut">۰</output></label>
+            <input type="range" id="offx" min="-30" max="30" value="0">
+          </div>
+          <div class="ctl">
+            <label>جابه‌جایی عمودی <output id="offyOut">۰</output></label>
+            <input type="range" id="offy" min="-30" max="30" value="0">
+          </div>
+        </div>
+        <div class="switchrow">
+          <div><b>تصحیح خودکار کلمه</b></div>
+          <label class="switch"><input type="checkbox" id="autocorrect" checked><i></i></label>
+        </div>
+        <div class="switchrow">
+          <div><b>کمک مدل زبانی هنگام انتخاب کلید</b></div>
+          <label class="switch"><input type="checkbox" id="langPrior" checked><i></i></label>
+        </div>
+        <div class="switchrow">
+          <div><b>تثبیت نقطه‌ی تماس</b></div>
+          <label class="switch"><input type="checkbox" id="contactFix" checked><i></i></label>
+        </div>
+        <div class="switchrow">
+          <div><b>حالت آینه‌ای دوربین</b></div>
+          <label class="switch"><input type="checkbox" id="mirror"><i></i></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>تحلیل</h2>
+        <div class="stats">
+          <div class="stat"><b id="statTaps">۰</b><span>تپ ثبت‌شده</span></div>
+          <div class="stat"><b id="statConf">—</b><span>میانگین اطمینان</span></div>
+          <div class="stat"><b id="statLast">—</b><span>آخرین کلید</span></div>
+        </div>
+        <div class="quality" id="qualityLine">کیفیت ردیابی: دوربین خاموش است.</div>
+        <div id="cands" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <h2>تاریخچه‌ی تپ‌ها</h2>
+        <div class="history" id="history"><span class="empty">—</span></div>
+      </div>
+      </details>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"><span id="toastTxt"></span></div>
+  </template>
+</main>
+<script>
+(function(){
+  var host=document.getElementById("typing-tool"),tpl=document.getElementById("typing-tool-template");
+  if(!host||!tpl||!host.attachShadow)return;
+  var root=host.attachShadow({mode:"open"});
+  root.appendChild(tpl.content.cloneNode(true));
+  window.__typingRoot=root;
+})();
+</script>
+<script>
+(function(){
+"use strict";
+var root = window.__typingRoot;
+var $ = function(id){ return root.getElementById(id); };
+var faNum = function(n){ return String(n).replace(/[0-9]/g, function(d){ return "۰۱۲۳۴۵۶۷۸۹"[d]; }); };
+
+/* ---------------- layouts (Gboard) ----------------
+   Rows are listed in VISUAL left-to-right order, exactly as the keys
+   appear on the phone screen, and rendered dir=ltr. Persian Gboard:
+   number row ۱..۰ on top, then ض (left) .. ج (right),
+   ش .. گ, and ظ .. چ with backspace at the far right. */
+var FA_NUMBERS = ["۱","۲","۳","۴","۵","۶","۷","۸","۹","۰"];
+var LAYOUTS = {
+  fa: [
+    ["ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ج"],
+    ["ش","س","ی","ب","ل","ا","ت","ن","م","ک","گ"],
+    ["ظ","ط","ژ","ز","ر","ذ","د","پ","و","چ"]
+  ],
+  en: [
+    ["q","w","e","r","t","y","u","i","o","p"],
+    ["a","s","d","f","g","h","j","k","l"],
+    ["z","x","c","v","b","n","m"]
+  ],
+  num: [
+    ["۱","۲","۳","۴","۵","۶","۷","۸","۹","۰"],
+    ["@","#","٪","&","-","+","(",")","/"],
+    ["*","\"","'","؟","!","؛",":"]
+  ]
+};
+
+var state = {
+  layout: "fa", numMode: false, tapMode: "smart", fingerMode: "auto",
+  raw: "", text: "", taps: [], confSum: 0,
+  finger: null,        // {x,y} in kbwrap px
+  hotKey: null, nearKeys: [],
+  cameraOn: false, demoToken: 0, demoRunning: false,
+  dwellKey: null, dwellSince: 0, dwellFired: false,
+  pinchClosed: false, lastTapAt: 0,
+  swiping: false, swipeKeys: [],
+  cameras: [], cameraId: "", facing: "",
+  autoAngle: true, manualAngle: 0, handAngle: null, kbAngle: 0, stretchY: 1,
+  calibrating: false, corners: [], homography: null, homographyInv: null,
+  wordTaps: [], wordLocked: false, affine: null, calibError: null,
+  training: { active: false, targets: [], idx: 0, samples: [] },
+  fingerTracks: {}, primaryKey: null, smoothPx: null,
+  tipMotion: {}, behindState: {}, behindCount: 0, lastHandAt: 0,
+  frameFps: 0, lastFrameAt: 0, qualityAt: 0,
+  kbType: "gboard", kbOverride: "auto",
+  modelId: null, modelConfirmed: true, modelGuess: null, scanOverlay: null, autoScanTimer: null, autoScanTries: 0
+};
+
+/* phone families: screen aspect (height/width), default keyboard, and the
+   rear-camera signature the scanner looks for */
+var MODELS = [
+  { id: "iphone-pro", name: "آیفون پرو", hint: "سه لنز مثلثی در ماژول مربعی", kb: "ios", ratio: 2.167, screen: "نسبت صفحه حدود ۱۹٫۵:۹" },
+  { id: "iphone", name: "آیفون", hint: "دو لنز قطری یا عمودی", kb: "ios", ratio: 2.167, screen: "نسبت صفحه حدود ۱۹٫۵:۹" },
+  { id: "galaxy-s", name: "سامسونگ گلکسی S", hint: "سه لنز عمودی جدا از هم", kb: "samsung", ratio: 2.16, screen: "نسبت صفحه حدود ۱۹٫۵:۹" },
+  { id: "galaxy-a", name: "سامسونگ گلکسی A", hint: "لنزهای عمودی در ماژول باریک", kb: "samsung", ratio: 2.222, screen: "نسبت صفحه حدود ۲۰:۹" },
+  { id: "redmi-note", name: "شیائومی / ردمی نوت", hint: "ماژول مستطیلی بزرگ بالا ـ چپ، مثل نوت ۹ اس", kb: "gboard", ratio: 2.222, screen: "نسبت صفحه حدود ۲۰:۹" },
+  { id: "xiaomi", name: "شیائومی", hint: "ماژول بزرگ یا دایره‌ای", kb: "gboard", ratio: 2.22, screen: "نسبت صفحه حدود ۲۰:۹" },
+  { id: "pixel", name: "گوگل پیکسل", hint: "نوار افقی دوربین در بالای پشت گوشی", kb: "gboard", ratio: 2.22, screen: "نسبت صفحه حدود ۲۰:۹" },
+  { id: "android", name: "اندروید دیگر", hint: "برندهای دیگر اندرویدی", kb: "gboard", ratio: 2.2, screen: "نسبت صفحه حدود ۲۰:۹" }
+];
+var KB_NAMES = { gboard: "Gboard", ios: "کیبورد آیفون", samsung: "کیبورد سامسونگ" };
+function modelById(id){
+  for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === id) return MODELS[i];
+  return null;
+}
+
+var kbwrap = $("kbwrap"), keyboard = $("keyboard"), fingerEl = $("finger");
+var keyEls = [];
+
+var ICON = {
+  backspace: '<svg viewBox="0 0 24 24"><path d="M9.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9L3.8 12z"/><path d="m12.2 9.8 4.4 4.4m0-4.4-4.4 4.4"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.4 2.3 3.6 5.2 3.6 8.6s-1.2 6.3-3.6 8.6c-2.4-2.3-3.6-5.2-3.6-8.6S9.6 5.7 12 3.4z"/></svg>',
+  move: '<svg viewBox="0 0 24 24"><path d="M12 4v16" stroke-dasharray="2.6 2.6"/><path d="M7.5 8.5 4 12l3.5 3.5M16.5 8.5 20 12l-3.5 3.5" fill="#202124" stroke="none"/></svg>',
+  send: '<svg viewBox="0 0 24 24"><path d="M5 5v6.5a2 2 0 0 0 2 2h11"/><path d="m14.5 9.5 4 4-4 4"/></svg>',
+  emoji: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M8.4 14.2a4.6 4.6 0 0 0 7.2 0"/><path d="M9 9.6h.01M15 9.6h.01" stroke-width="2.6"/></svg>'
+};
+function renderKeyboard(){
+  keyboard.innerHTML = ""; keyEls = []; invalidateKeyGeom();
+  var fa = state.layout === "fa";
+  var kb = state.kbType;
+  var rows = state.numMode ? LAYOUTS.num : LAYOUTS[state.layout];
+  /* rows are stored in visual left-to-right order (see LAYOUTS), so the
+     keyboard is always rendered LTR; this is what puts ض on the left,
+     ج/گ/چ and backspace on the right, ?۱۲۳ on the left and the blue
+     send key on the right, exactly like Gboard on the phone. The three
+     keyboard flavours (Gboard / iPhone / Samsung) share the Persian
+     letter order but differ in toolbar, number row and bottom row, so
+     the key-coordinate map changes with the detected phone model. */
+  keyboard.setAttribute("dir", "ltr");
+  kbwrap.className = "kbwrap kb-" + kb;
+  var toolbar = $("kbtoolbar");
+  if (toolbar) toolbar.style.display = kb === "ios" ? "none" : "flex";
+  var showNumbers = !state.numMode && ((kb === "gboard" && fa) || kb === "samsung");
+  if (showNumbers){
+    var numRow = document.createElement("div"); numRow.className = "kbrow";
+    (fa ? FA_NUMBERS : ["1","2","3","4","5","6","7","8","9","0"]).forEach(function(ch){
+      numRow.appendChild(makeKey(ch, ch, ""));
+    });
+    keyboard.appendChild(numRow);
+  }
+  rows.forEach(function(row, ri){
+    var r = document.createElement("div"); r.className = "kbrow";
+    if (ri === 1 && !fa && !state.numMode) r.style.padding = "0 4.5%";
+    if (ri === 2 && !fa && !state.numMode){
+      r.appendChild(makeKey("⇧", "shift", "fn wide"));
+    }
+    row.forEach(function(ch){ r.appendChild(makeKey(ch, ch, "")); });
+    if (ri === 2){
+      var delCls = (fa && !state.numMode && kb !== "ios") ? "fn" : "fn wide";
+      r.appendChild(makeKey("حذف", "backspace", delCls, ICON.backspace));
+    }
+    keyboard.appendChild(r);
+  });
+  var bottom = document.createElement("div"); bottom.className = "kbrow";
+  var comma = fa ? "،" : ",";
+  if (kb === "ios"){
+    bottom.appendChild(makeKey(
+      state.numMode ? (fa ? "الف" : "ABC") : (fa ? "۱۲۳" : "123"),
+      "numtoggle", "fn numkey"));
+    bottom.appendChild(makeKey("تغییر زبان", "globe", "fn", ICON.globe));
+    bottom.appendChild(makeKey(fa ? "فاصله" : "space", "space", "space"));
+    bottom.appendChild(makeKey(fa ? "بازگشت" : "return", "enter", "fn wide"));
+  } else if (kb === "samsung"){
+    bottom.appendChild(makeKey(
+      state.numMode ? (fa ? "الف" : "ABC") : (fa ? "!#۱" : "!#1"),
+      "numtoggle", "fn numkey"));
+    bottom.appendChild(makeKey(comma, comma, "fn"));
+    bottom.appendChild(makeKey(fa ? "فارسی" : "English", "space", "space"));
+    bottom.appendChild(makeKey(".", ".", "fn"));
+    bottom.appendChild(makeKey("ارسال", "enter", "send", ICON.send));
+  } else {
+    bottom.appendChild(makeKey(
+      state.numMode ? (fa ? "الف" : "ABC") : (fa ? "?۱۲۳" : "?123"),
+      "numtoggle", "fn numkey"));
+    bottom.appendChild(makeKey(comma, comma, "fn",
+      '<span class="stack">' + ICON.emoji + "<small>" + comma + "</small></span>"));
+    bottom.appendChild(makeKey("تغییر زبان", "globe", "white", ICON.globe));
+    bottom.appendChild(makeKey(fa ? "فارسی" : "English", "space", "space"));
+    bottom.appendChild(makeKey("جابه‌جایی کیبورد", "move", "white", ICON.move));
+    bottom.appendChild(makeKey(".", ".", "fn",
+      '<span class="dotstack"><small>ً</small><b>.</b></span>'));
+    bottom.appendChild(makeKey("ارسال", "enter", "send", ICON.send));
+  }
+  keyboard.appendChild(bottom);
+  requestAnimationFrame(function(){ sizeTrail(); ensureKeyGeom(); if (state.training.active) highlightTrainingTarget(); });
+}
+function makeKey(label, value, cls, html){
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "key " + cls;
+  if (html) b.innerHTML = html; else b.textContent = label;
+  b.dataset.value = value; b.setAttribute("aria-label", label);
+  keyEls.push(b);
+  return b;
+}
+var keyGeomReady = false;
+function invalidateKeyGeom(){ keyGeomReady = false; }
+function ensureKeyGeom(){
+  if (keyGeomReady) return;
+  var wr = kbwrap.getBoundingClientRect();
+  keyEls.forEach(function(el){
+    var r = el.getBoundingClientRect();
+    el._geom = { x: r.left - wr.left + r.width/2, y: r.top - wr.top + r.height/2, w: r.width, h: r.height };
+  });
+  keyGeomReady = true;
+}
+function keyCenter(el){ ensureKeyGeom(); return el._geom; }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(invalidateKeyGeom);
+
+/* ---------------- dictionaries ---------------- */
+var DICT_FA = ("سلام خداحافظ ممنون تشکر لطفا بله نه خوب بد امروز فردا دیروز الان بعدا اینجا آنجا کجا چرا چطور چقدر " +
+"من تو او ما شما آنها این آن کتاب درس دانشگاه امتحان جزوه استاد دانشجو حقوق قانون کار کارگر کارفرما قرارداد " +
+"خانه شهر تهران ایران دوست خانواده مادر پدر برادر خواهر وقت ساعت روز شب صبح ظهر عصر هفته ماه سال " +
+"رفتن آمدن دیدن گفتن شنیدن خواندن نوشتن خوردن خوابیدن کار کردن زندگی مردم دنیا پول قیمت خرید فروش بازار " +
+"آب غذا چای نان ماشین خیابان تلفن پیام عکس فیلم موسیقی هوا باران برف آفتاب سرد گرم بزرگ کوچک جدید قدیمی " +
+"زیبا قشنگ مهم سخت آسان سریع آهسته زیاد کم همه هیچ هر کدام دیگر همین همان شاید حتما واقعا البته " +
+"میخواهم میتوانم میدانم نمیدانم دوست دارم عاشق خوشحال ناراحت خسته بیمار سالم قوی ضعیف جوان پیر " +
+"صبح بخیر شب بخیر خسته نباشی موفق باشی تبریک تولد مبارک انشالله ماشالله به به چه عالی فوق العاده " +
+"برنامه پروژه سایت اینترنت کامپیوتر موبایل کیبورد انگشت دست حرکت تشخیص تایپ متن کلمه حرف جمله").split(/\s+/);
+var DICT_EN = ("hello hi thanks thank please yes no good bad today tomorrow yesterday now later here there where why how " +
+"i you he she we they this that book lesson university exam teacher student law work home city friend family " +
+"mother father brother sister time hour day night morning week month year go come see say hear read write " +
+"eat sleep life people world money price buy sell water food tea car street phone message photo film music " +
+"weather rain snow sun cold hot big small new old beautiful important hard easy fast slow much little all " +
+"want can know love happy sad tired sick strong weak young happy birthday good luck great amazing " +
+"program project site internet computer mobile keyboard finger hand motion typing text word letter").split(/\s+/);
+
+var LETTER_SET = {};
+["fa","en"].forEach(function(lang){
+  LAYOUTS[lang].forEach(function(row){ row.forEach(function(ch){ LETTER_SET[ch] = 1; }); });
+});
+var BIGRAM = { fa: {}, en: {} }, STARTFREQ = { fa: { counts: {}, total: 0 }, en: { counts: {}, total: 0 } };
+(function buildLangModel(){
+  ["fa","en"].forEach(function(lang){
+    var dict = lang === "fa" ? DICT_FA : DICT_EN;
+    dict.forEach(function(w){
+      if (!w) return;
+      STARTFREQ[lang].counts[w[0]] = (STARTFREQ[lang].counts[w[0]] || 0) + 1;
+      STARTFREQ[lang].total++;
+      for (var i = 1; i < w.length; i++){
+        var prev = w[i-1];
+        if (!BIGRAM[lang][prev]) BIGRAM[lang][prev] = { counts: {}, total: 0 };
+        BIGRAM[lang][prev].counts[w[i]] = (BIGRAM[lang][prev].counts[w[i]] || 0) + 1;
+        BIGRAM[lang][prev].total++;
+      }
+    });
+  });
+})();
+function letterPriorFactor(ch){
+  var box = $("langPrior");
+  if (!box || !box.checked || !LETTER_SET[ch]) return 1;
+  var raw = currentWordRaw();
+  var table = raw ? BIGRAM[state.layout][raw[raw.length - 1]] : STARTFREQ[state.layout];
+  if (!table || !table.total) return 1;
+  var p = (table.counts[ch] || 0) / table.total;
+  return 0.55 + 2.4 * p;
+}
+function currentWordRaw(){
+  var m = state.raw.match(/[^\s\n،.!؟?؛:۰-۹0-9]+$/);
+  return m ? m[0] : "";
+}
+function keyPosMap(){
+  var map = {};
+  keyEls.forEach(function(el){
+    var v = el.dataset.value;
+    if (v.length === 1) map[v] = keyCenter(el);
+  });
+  return map;
+}
+function wordScore(raw, cand, pos){
+  // cost: sum of key distances, normalized by key width; length mismatch penalized
+  var n = Math.max(raw.length, cand.length), cost = 0, used = 0;
+  for (var i = 0; i < Math.min(raw.length, cand.length); i++){
+    var a = pos[raw[i]], b = pos[cand[i]];
+    if (!a || !b){ cost += (raw[i] === cand[i] ? 0 : 1.6); used++; continue; }
+    var d = Math.hypot(a.x - b.x, a.y - b.y) / Math.max(a.w, 1);
+    cost += Math.min(d, 3); used++;
+  }
+  cost += Math.abs(raw.length - cand.length) * 1.4;
+  return cost / Math.max(n, 1);
+}
+function dictBonus(rank){ return 1.15 - Math.min(0.9, rank * 0.006); }
+function decodeScoreWord(word, taps, inDict, rank){
+  var score = inDict ? dictBonus(rank) : 0;
+  for (var i = 0; i < word.length; i++){
+    var tap = taps[i];
+    var p = tap ? (tap.probs[word[i]] || 0.0035) : 0.0035;
+    score += Math.log(Math.max(p, 0.0035));
+  }
+  score -= Math.abs(word.length - taps.length) * 1.1;
+  return score;
+}
+function suggestions(raw){
+  if (!raw) return [];
+  var dict = state.layout === "fa" ? DICT_FA : DICT_EN;
+  var taps = state.wordTaps;
+  var useDecode = taps.length >= 2 && Math.abs(taps.length - raw.length) <= 1;
+  var scored = [];
+  if (useDecode){
+    dict.forEach(function(w, rank){
+      if (Math.abs(w.length - taps.length) <= 1)
+        scored.push({ w: w, score: decodeScoreWord(w, taps, true, rank) });
+    });
+  } else {
+    var pos = keyPosMap();
+    dict.forEach(function(w, rank){
+      scored.push({ w: w, score: -wordScore(raw, w, pos) * 2.4 + dictBonus(rank) });
+    });
+  }
+  scored.sort(function(a,b){ return b.score - a.score; });
+  var maxScore = scored.length ? scored[0].score : 0, sum = 0;
+  scored.forEach(function(x){ sum += Math.exp(x.score - maxScore); });
+  var seen = {}, out = [];
+  for (var i = 0; i < scored.length && out.length < 3; i++){
+    if (seen[scored[i].w]) continue; seen[scored[i].w] = 1;
+    var conf = Math.max(3, Math.min(99, Math.round(100 * Math.exp(scored[i].score - maxScore) / Math.max(sum, 1e-9))));
+    out.push({ w: scored[i].w, conf: conf, score: scored[i].score });
+  }
+  var rawRank = dict.indexOf(raw);
+  out.rawScore = useDecode
+    ? decodeScoreWord(raw, taps, rawRank >= 0, Math.max(0, rawRank))
+    : (rawRank >= 0 ? dictBonus(rawRank) : 0);
+  return out;
+}
+function shouldAutocorrect(raw, sugs){
+  return !!(raw && sugs.length && sugs[0].w !== raw && (sugs[0].score - sugs.rawScore > 0.35));
+}
+function renderSuggests(){
+  var box = $("suggests"), raw = currentWordRaw();
+  box.innerHTML = "";
+  if (state.wordLocked && raw){ box.innerHTML = ""; return; }
+  if (!raw){ box.innerHTML = ""; return; }
+  var sugs = suggestions(raw);
+  if (!sugs.length){ box.innerHTML = '<span class="hint">پیشنهادی نیست</span>'; return; }
+  sugs.forEach(function(s, i){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "sug" + (i === 0 ? " top" : "");
+    b.appendChild(document.createTextNode(s.w));
+    var sm = document.createElement("small"); sm.textContent = faNum(s.conf) + "٪";
+    b.appendChild(sm);
+    b.addEventListener("click", function(){ replaceCurrentWord(s.w); });
+    box.appendChild(b);
+  });
+}
+function replaceCurrentWord(word){
+  var raw = currentWordRaw(); if (!raw) return;
+  state.text = state.text.slice(0, state.text.length - raw.length) + word;
+  state.raw  = state.raw.slice(0, state.raw.length - raw.length) + word;
+  state.wordTaps = []; state.wordLocked = true;
+  renderText();
+}
+
+/* ---------------- text / stats ---------------- */
+function renderText(){
+  $("outTxt").innerHTML = "";
+  if (state.text) $("outTxt").appendChild(document.createTextNode(state.text));
+  else {
+    var ph = document.createElement("span");
+    ph.style.cssText = "color:var(--muted);font-size:15px;font-weight:500";
+    ph.textContent = "";
+    $("outTxt").appendChild(ph);
+  }
+  var c = document.createElement("span"); c.className = "caret"; $("outTxt").appendChild(c);
+  $("rawTxt").textContent = state.raw || "—";
+  renderSuggests();
+}
+function renderStats(){
+  $("statTaps").textContent = faNum(state.taps.length);
+  $("statConf").textContent = state.taps.length ? faNum(Math.round(state.confSum / state.taps.length)) + "٪" : "—";
+  var last = state.taps[state.taps.length - 1];
+  $("statLast").textContent = last ? last.label : "—";
+  var h = $("history"); h.innerHTML = "";
+  if (!state.taps.length){ h.innerHTML = '<span class="empty">—</span>'; return; }
+  state.taps.slice(-40).forEach(function(t){
+    var s = document.createElement("span"); s.className = "htap";
+    s.appendChild(document.createTextNode(t.label));
+    var sm = document.createElement("small"); sm.textContent = faNum(t.conf) + "٪"; s.appendChild(sm);
+    h.appendChild(s);
+  });
+}
+function toast(msg){
+  $("toastTxt").textContent = msg;
+  var t = $("toast"); t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("show"); }, 2400);
+}
+
+/* ---------------- finger mapping + candidates ---------------- */
+function candidatesAt(x, y){
+  ensureKeyGeom();
+  var totalScore = 0, totalSpatial = 0;
+  var list = keyEls.map(function(el){
+    var c = keyCenter(el);
+    var dx = (x - c.x) / (c.w * 0.60), dy = (y - c.y) / (c.h * 0.60);
+    var spatial = Math.exp(-0.5 * (dx*dx + dy*dy));
+    var v = el.dataset.value, factor = 1;
+    if (v.length === 1) factor = letterPriorFactor(v);
+    else if (v === "space") factor = 0.92;
+    else if (v === "backspace") factor = 0.72;
+    else if (v === "enter") factor = 0.8;
+    else factor = 0.6;
+    var score = spatial * factor;
+    totalScore += score; totalSpatial += spatial;
+    var dispLabel = v === "backspace" ? "⌫" : v === "enter" ? "ارسال" :
+      v === "space" ? "␣" : v === "globe" ? "زبان" : v === "move" ? "↔" :
+      v === "numtoggle" ? el.textContent : v;
+    return { el: el, value: v, label: dispLabel,
+      d: Math.hypot(x - c.x, y - c.y), spatial: spatial, score: score, cx: c.x, cy: c.y };
+  });
+  list.forEach(function(c){
+    c.prob = c.spatial / Math.max(totalSpatial, 1e-9);
+    c.conf = Math.max(2, Math.min(99, Math.round(100 * c.score / Math.max(totalScore, 1e-9))));
+  });
+  list.sort(function(a,b){ return b.score - a.score; });
+  if (list[0]){
+    var probs = {};
+    list.forEach(function(c){ if (c.value.length === 1) probs[c.value] = c.prob; });
+    list[0]._probs = probs;
+  }
+  return list;
+}
+function setFinger(x, y){
+  state.finger = { x: x, y: y };
+  fingerEl.classList.add("show");
+  fingerEl.style.left = x + "px"; fingerEl.style.top = y + "px";
+  var cands = candidatesAt(x, y);
+  state.hotKey = cands[0]; state.nearKeys = cands.slice(1, 4);
+  keyEls.forEach(function(el){ el.classList.remove("hot","near"); });
+  if (cands[0]) cands[0].el.classList.add("hot");
+  state.nearKeys.forEach(function(c){ c.el.classList.add("near"); });
+  renderCands(cands.slice(0, 4));
+  return cands[0];
+}
+function hideFinger(){
+  state.finger = null; state.hotKey = null;
+  fingerEl.classList.remove("show");
+  keyEls.forEach(function(el){ el.classList.remove("hot","near"); });
+}
+function renderCands(list){
+  var box = $("cands"); box.innerHTML = "";
+  list.forEach(function(c){
+    var row = document.createElement("div"); row.className = "cand";
+    var ch = document.createElement("div"); ch.className = "ch"; ch.textContent = c.label;
+    var bar = document.createElement("div"); bar.className = "bar";
+    var fill = document.createElement("i"); fill.style.width = c.conf + "%"; bar.appendChild(fill);
+    var pc = document.createElement("div"); pc.className = "pc"; pc.textContent = faNum(c.conf) + "٪";
+    row.appendChild(ch); row.appendChild(bar); row.appendChild(pc);
+    box.appendChild(row);
+  });
+}
+
+/* ---------------- tap commit ---------------- */
+function finalizeWord(){
+  if ($("autocorrect").checked && !state.wordLocked){
+    var raw = currentWordRaw(), sugs = suggestions(raw);
+    if (shouldAutocorrect(raw, sugs)) replaceCurrentWord(sugs[0].w);
+  }
+  state.wordTaps = []; state.wordLocked = false;
+}
+function commitTap(cand, force, source, contactNorm){
+  if (!cand) return;
+  var now = performance.now();
+  if (!force && now - state.lastTapAt < 170) return;
+  if (state.training.active){
+    if (source !== "camera"){ toast("در آموزش، کلید مشخص‌شده را جلوی دوربین بزن"); return; }
+    state.lastTapAt = now;
+    cand.el.classList.remove("pop"); void cand.el.offsetWidth; cand.el.classList.add("pop");
+    recordTrainingSample(contactNorm || { nx: cand.cx / kbwrap.clientWidth, ny: cand.cy / kbwrap.clientHeight });
+    return;
+  }
+  state.lastTapAt = now;
+  var v = cand.value;
+  cand.el.classList.remove("pop"); void cand.el.offsetWidth; cand.el.classList.add("pop");
+  fingerEl.classList.remove("tap"); void fingerEl.offsetWidth; fingerEl.classList.add("tap");
+
+  if (v === "numtoggle"){ state.numMode = !state.numMode; renderKeyboard(); return; }
+  if (v === "shift"){ toast("شیفت در این نمونه فعال نیست"); return; }
+  if (v === "move"){ toast("جابه‌جایی کیبورد در این نمونه فعال نیست"); return; }
+  if (v === "globe"){
+    state.layout = state.layout === "fa" ? "en" : "fa";
+    state.numMode = false; state.wordTaps = []; state.wordLocked = false;
+    cancelTraining();
+    Array.prototype.forEach.call($("layoutSeg").children, function(x){
+      x.classList.toggle("active", x.dataset.layout === state.layout);
+    });
+    renderKeyboard(); renderSuggests();
+    toast(state.layout === "fa" ? "کیبورد فارسی" : "English keyboard");
+    return;
+  }
+
+  var label = v === "space" ? "␣" : v === "backspace" ? "⌫" : v === "enter" ? "↵" : v;
+  state.taps.push({ label: label, conf: cand.conf });
+  state.confSum += cand.conf;
+
+  if (v === "backspace"){
+    if (state.wordTaps.length && currentWordRaw().length === state.wordTaps.length) state.wordTaps.pop();
+    state.wordLocked = false;
+    state.text = state.text.slice(0, -1);
+    state.raw = state.raw.slice(0, -1);
+  } else if (v === "space" || v === "enter"){
+    finalizeWord();
+    var ch = v === "space" ? " " : "\n";
+    state.text += ch; state.raw += ch;
+  } else if ("،.!؟?؛:۰۱۲۳۴۵۶۷۸۹0123456789".indexOf(v) >= 0){
+    finalizeWord();
+    state.text += v; state.raw += v;
+  } else {
+    state.text += v; state.raw += v;
+    if (LETTER_SET[v]){
+      var probs = cand._probs || {};
+      if (!probs[v]) probs[v] = cand.prob || 0.6;
+      state.wordTaps.push({ probs: probs, chosen: v });
+    }
+  }
+  renderText(); renderStats();
+}
+function medianOf(vals){
+  var a = vals.slice().sort(function(x,y){ return x - y; });
+  var m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m-1] + a[m]) / 2;
+}
+function contactNormFromTrack(track, type){
+  if (!track) return null;
+  var box = $("contactFix");
+  if (!box || !box.checked || !track.buffer.length) return { nx: track.nx, ny: track.ny };
+  var now = performance.now();
+  var from = type === "pinch" ? now - 260 : now - 220;
+  var to = type === "pinch" ? now - 45 : now;
+  var pts = track.buffer.filter(function(p){ return p.t >= from && p.t <= to; });
+  if (pts.length < 2) pts = track.buffer.slice(-4);
+  return {
+    nx: medianOf(pts.map(function(p){ return p.nx; })),
+    ny: medianOf(pts.map(function(p){ return p.ny; }))
+  };
+}
+function commitFromTrack(track, type){
+  var cn = contactNormFromTrack(track, type);
+  if (!cn) return;
+  var px = normToPx(cn);
+  setFinger(px.x, px.y);
+  commitTap(candidatesAt(px.x, px.y)[0], false, "camera", cn);
+}
+function commitSwipe(keys){
+  if (keys.length < 2) return;
+  var seq = keys.join("");
+  var dict = state.layout === "fa" ? DICT_FA : DICT_EN;
+  var pos = keyPosMap();
+  // swipe scoring: candidate letters should appear near the swipe path in order
+  var best = dict.map(function(w){
+    var idx = 0, cost = 0;
+    for (var i = 0; i < w.length; i++){
+      var found = -1;
+      for (var j = idx; j < seq.length; j++){
+        var a = pos[seq[j]], b = pos[w[i]];
+        if (seq[j] === w[i] || (a && b && Math.hypot(a.x-b.x, a.y-b.y) < a.w * 1.1)){ found = j; break; }
+      }
+      if (found === -1) cost += 2; else idx = found + 1;
+    }
+    cost += Math.abs(w.length - Math.min(seq.length, w.length)) * 0.2;
+    return { w: w, c: cost / w.length };
+  }).sort(function(a,b){ return a.c - b.c; })[0];
+  if (!best) return;
+  var conf = Math.max(5, Math.min(97, Math.round(100 * Math.exp(-best.c * 1.2))));
+  state.taps.push({ label: best.w, conf: conf });
+  state.confSum += conf;
+  state.wordTaps = []; state.wordLocked = false;
+  state.raw += seq + " ";
+  state.text += best.w + " ";
+  renderText(); renderStats();
+  toast("سوایپ «" + seq + "» ← «" + best.w + "»");
+}
+
+/* ---------------- pointer (demo / touch) ---------------- */
+var trail = $("trail"), tctx = trail.getContext("2d");
+function sizeTrail(){
+  var r = kbwrap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  trail.width = r.width * dpr; trail.height = r.height * dpr;
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", function(){ invalidateKeyGeom(); sizeTrail(); });
+function pointerPos(e){
+  var r = kbwrap.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+var pointerDown = false, downAt = 0, downPos = null;
+kbwrap.addEventListener("pointermove", function(e){
+  if (state.cameraOn || state.demoRunning) return;
+  var p = pointerPos(e), hot = setFinger(p.x, p.y);
+  if (pointerDown && hot && hot.value.length === 1){
+    if (state.swipeKeys[state.swipeKeys.length - 1] !== hot.value) state.swipeKeys.push(hot.value);
+    tctx.strokeStyle = getComputedStyle(root.host).getPropertyValue("--accent");
+    tctx.lineWidth = 4; tctx.lineCap = "round"; tctx.lineJoin = "round";
+    tctx.beginPath();
+    if (kbwrap._lastTrail) tctx.moveTo(kbwrap._lastTrail.x, kbwrap._lastTrail.y);
+    else tctx.moveTo(p.x, p.y);
+    tctx.lineTo(p.x, p.y); tctx.stroke();
+    kbwrap._lastTrail = p;
+  }
+});
+kbwrap.addEventListener("pointerdown", function(e){
+  if (state.cameraOn || state.demoRunning) return;
+  e.preventDefault();
+  pointerDown = true; downAt = performance.now(); downPos = pointerPos(e);
+  state.swipeKeys = []; kbwrap._lastTrail = null;
+  tctx.clearRect(0, 0, trail.width, trail.height);
+  var hot = setFinger(downPos.x, downPos.y);
+  if (hot && hot.value.length === 1) state.swipeKeys.push(hot.value);
+});
+window.addEventListener("pointerup", function(e){
+  if (!pointerDown) return;
+  pointerDown = false;
+  if (state.cameraOn || state.demoRunning) return;
+  var p = pointerPos(e);
+  var dist = downPos ? Math.hypot(p.x - downPos.x, p.y - downPos.y) : 0;
+  if (dist > 46 && state.swipeKeys.length >= 3){
+    commitSwipe(state.swipeKeys.slice());
+  } else {
+    commitTap(candidatesAt(downPos.x, downPos.y)[0], false, "pointer");
+  }
+  setTimeout(function(){ tctx.clearRect(0, 0, trail.width, trail.height); }, 450);
+});
+kbwrap.addEventListener("pointerleave", function(){
+  if (!state.cameraOn && !state.demoRunning && !pointerDown) hideFinger();
+});
+
+/* ---------------- demo animation ---------------- */
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function findKey(value){
+  for (var i = 0; i < keyEls.length; i++) if (keyEls[i].dataset.value === value) return keyEls[i];
+  return null;
+}
+async function animateFingerTo(el, token){
+  var c = keyCenter(el);
+  var from = state.finger || { x: kbwrap.clientWidth / 2, y: kbwrap.clientHeight - 30 };
+  var steps = 16;
+  for (var i = 1; i <= steps; i++){
+    if (token !== state.demoToken) return false;
+    var t = i / steps, e = 1 - Math.pow(1 - t, 3);
+    // slight arc, like a real finger lifting between keys
+    var x = from.x + (c.x - from.x) * e;
+    var y = from.y + (c.y - from.y) * e - Math.sin(t * Math.PI) * 14;
+    setFinger(x, y);
+    await sleep(26);
+  }
+  setFinger(c.x, c.y);
+  return true;
+}
+async function runDemo(){
+  if (state.demoRunning) return;
+  var token = ++state.demoToken;
+  state.demoRunning = true;
+  $("demoBtn").setAttribute("disabled", "");
+  setStatus("", "نمونه‌ی خودکار در حال اجراست…");
+  var phrase = state.layout === "fa" ? "سلام دنیا" : "hello world";
+  if (state.numMode){ state.numMode = false; renderKeyboard(); }
+  for (var i = 0; i < phrase.length; i++){
+    if (token !== state.demoToken) break;
+    var ch = phrase[i];
+    var el = findKey(ch === " " ? "space" : ch);
+    if (!el) continue;
+    var ok = await animateFingerTo(el, token);
+    if (!ok) break;
+    await sleep(240);
+    commitTap(candidatesAt(keyCenter(el).x, keyCenter(el).y)[0], true, "demo");
+    await sleep(330);
+  }
+  state.demoRunning = false;
+  $("demoBtn").removeAttribute("disabled");
+  if (!state.cameraOn) setStatus("", "حالت نمایشی — با اشاره‌گر روی کیبورد حرکت کن");
+  toast("نمونه تمام شد؛ حالا خودت امتحان کن");
+}
+
+/* ---------------- camera + MediaPipe Hands ---------------- */
+var video = $("video"), skel = $("skeleton"), sctx = skel.getContext("2d");
+var hands = null, stream = null, rafId = null, sending = false;
+var HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function setStatus(cls, txt){
+  var s = $("status"); s.className = "status " + cls;
+  $("statusTxt").textContent = txt;
+}
+function loadScript(src){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    s.src = src; s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+function applyMirror(){
+  $("cambox").classList.toggle("mirrored", $("mirror").checked);
+}
+function isFrontCam(settings, label){
+  if (settings && settings.facingMode) return settings.facingMode === "user";
+  return /front|user|facetime|selfie|جلو|سلفی/i.test(label || "");
+}
+function isBackCam(settings, label){
+  if (settings && settings.facingMode) return settings.facingMode === "environment";
+  return /back|rear|environment|world|پشت|عقب/i.test(label || "");
+}
+async function refreshCameraList(currentId){
+  try{
+    var devices = await navigator.mediaDevices.enumerateDevices();
+    state.cameras = devices.filter(function(d){ return d.kind === "videoinput"; });
+  }catch(e){ state.cameras = []; }
+  var sel = $("camSelect"); sel.innerHTML = "";
+  if (!state.cameras.length){
+    sel.innerHTML = '<option value="">پیش‌فرض: دوربین پشتی / دوربین دوم</option>';
+    return;
+  }
+  state.cameras.forEach(function(d, i){
+    var o = document.createElement("option");
+    o.value = d.deviceId;
+    var tag = isBackCam(null, d.label) ? " — پشتی" : isFrontCam(null, d.label) ? " — جلو" : "";
+    o.textContent = (d.label || ("دوربین " + faNum(i + 1))) + tag;
+    sel.appendChild(o);
+  });
+  if (currentId) sel.value = currentId;
+}
+async function startCamera(deviceId){
+  var btn = $("camBtn");
+  btn.setAttribute("disabled", "");
+  var switching = state.cameraOn;
+  if (!switching) setStatus("", "در حال درخواست دسترسی به دوربین پشتی…");
+  var videoConstraints = deviceId
+    ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }
+    : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } };
+  var newStream;
+  try{
+    newStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+  }catch(err){
+    if (!switching){
+      setStatus("err", "دسترسی به دوربین داده نشد");
+      toast("بدون دوربین هم حالت نمایشی کار می‌کند");
+    } else {
+      toast("تعویض دوربین ممکن نشد");
+    }
+    btn.removeAttribute("disabled");
+    return;
+  }
+  if (stream) stream.getTracks().forEach(function(t){ t.stop(); });
+  stream = newStream;
+  video.srcObject = stream;
+  await video.play();
+  $("cambox").classList.add("live");
+
+  var track = stream.getVideoTracks()[0];
+  var settings = track && track.getSettings ? track.getSettings() : {};
+  var label = track ? track.label : "";
+  state.cameraId = settings.deviceId || deviceId || "";
+  state.facing = settings.facingMode || "";
+  var front = isFrontCam(settings, label), back = isBackCam(settings, label);
+  // rear / second camera: no mirroring. front camera (fallback only): mirror.
+  $("mirror").checked = front;
+  applyMirror();
+  await refreshCameraList(state.cameraId);
+
+  if (!hands){
+    setStatus("", "در حال بارگذاری مدل ردیابی دست…");
+    try{
+      if (!window.Hands) await loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js");
+      hands = new window.Hands({
+        locateFile: function(f){ return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + f; }
+      });
+      hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      hands.onResults(onHandResults);
+    }catch(err){
+      setStatus("err", "مدل ردیابی دست بارگذاری نشد؛ اینترنت را بررسی کن");
+      btn.removeAttribute("disabled");
+      return;
+    }
+  }
+  var wasOn = state.cameraOn;
+  state.cameraOn = true;
+  state.demoToken++;
+  btn.innerHTML = "توقف دوربین";
+  btn.removeAttribute("disabled");
+  if (front && !deviceId){
+    setStatus("on", "دوربین پشتی پیدا نشد؛ تنها دوربین موجود فعال است — از فهرست، دوربین دیگری انتخاب کن");
+  } else if (back){
+    setStatus("on", "دوربین پشتی فعال — آن را رو به دست و کیبورد بگیر");
+  } else {
+    setStatus("on", "دوربین دوم فعال — آن را رو به دست و کیبورد بگیر");
+  }
+  if (!wasOn) loopFrames();
+}
+function stopCamera(){
+  stopAutoScan();
+  state.cameraOn = false;
+  state.calibrating = false;
+  $("cambox").classList.remove("calibrating");
+  if (rafId) cancelAnimationFrame(rafId);
+  if (stream) stream.getTracks().forEach(function(t){ t.stop(); });
+  stream = null; video.srcObject = null;
+  $("cambox").classList.remove("live");
+  sctx.clearRect(0, 0, skel.width, skel.height);
+  cancelTraining();
+  state.fingerTracks = {}; state.primaryKey = null; state.smoothPx = null;
+  state.tipMotion = {}; state.behindState = {}; state.behindCount = 0;
+  $("qualityLine").textContent = "کیفیت ردیابی: دوربین خاموش است.";
+  hideFinger();
+  $("camBtn").innerHTML = "فعال‌سازی دوربین پشتی";
+  setStatus("", "حالت نمایشی — با اشاره‌گر روی کیبورد حرکت کن");
+}
+
+/* ---------- angle detection + perspective ---------- */
+function fmtAngle(v){ return v === null || v === undefined ? "—" : faNum(Math.round(v)) + "°"; }
+function updateAngleUI(){
+  $("angleHand").textContent = fmtAngle(state.handAngle);
+  $("angleKb").textContent = fmtAngle(state.kbAngle);
+  $("angleFix").textContent = fmtAngle(-state.kbAngle);
+  $("dialKb").style.transform = "rotate(" + state.kbAngle + "deg)";
+  $("dialHand").style.transform = "translateX(-50%) rotate(" + (180 + (state.handAngle || 0)) + "deg)";
+}
+function computeHomographyGeneric(src, dst){
+  var A = [], b = [];
+  for (var i = 0; i < 4; i++){
+    var x = src[i][0], y = src[i][1], u = dst[i][0], v = dst[i][1];
+    A.push([x,y,1,0,0,0,-u*x,-u*y]); b.push(u);
+    A.push([0,0,0,x,y,1,-v*x,-v*y]); b.push(v);
+  }
+  for (var c = 0; c < 8; c++){
+    var piv = c;
+    for (var r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    if (Math.abs(A[piv][c]) < 1e-12) return null;
+    var ta = A[c]; A[c] = A[piv]; A[piv] = ta;
+    var tb = b[c]; b[c] = b[piv]; b[piv] = tb;
+    for (var r2 = 0; r2 < 8; r2++){
+      if (r2 === c) continue;
+      var f = A[r2][c] / A[c][c];
+      for (var k = c; k < 8; k++) A[r2][k] -= f * A[c][k];
+      b[r2] -= f * b[c];
+    }
+  }
+  var h = [];
+  for (var j = 0; j < 8; j++) h.push(b[j] / A[j][j]);
+  return h;
+}
+function computeHomography(corners){
+  return computeHomographyGeneric(
+    corners.map(function(c){ return [c.x, c.y]; }),
+    [[0,0],[1,0],[1,1],[0,1]]);
+}
+function updateHomographyInv(){
+  state.homographyInv = state.homography
+    ? computeHomographyGeneric([[0,0],[1,0],[1,1],[0,1]],
+        state.corners.map(function(c){ return [c.x, c.y]; }))
+    : null;
+}
+function applyHomography(h, x, y){
+  var d = h[6]*x + h[7]*y + 1;
+  return { u: (h[0]*x + h[1]*y + h[2]) / d, v: (h[3]*x + h[4]*y + h[5]) / d };
+}
+function coverTransform(box){
+  var vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+  var sc = Math.max(box.width / vw, box.height / vh);
+  var dw = vw * sc, dh = vh * sc;
+  return { dw: dw, dh: dh, ox: (box.width - dw) / 2, oy: (box.height - dh) / 2 };
+}
+function landmarkToDisplay(p, box){
+  var t = coverTransform(box);
+  return { x: t.ox + p.x * t.dw, y: t.oy + p.y * t.dh };
+}
+function displayToLandmark(dx, dy, box){
+  var t = coverTransform(box);
+  return { x: (dx - t.ox) / t.dw, y: (dy - t.oy) / t.dh };
+}
+function drawAngleOverlay(box, lm, tipIdx){
+  /* phone-scan overlay: detected body outline, lenses and flash */
+  var so = state.scanOverlay;
+  if (so && performance.now() < so.until){
+    var tl = landmarkToDisplay({ x: so.box.x0, y: so.box.y0 }, box);
+    var br2 = landmarkToDisplay({ x: so.box.x1, y: so.box.y1 }, box);
+    sctx.strokeStyle = "rgba(251,191,36,.95)"; sctx.lineWidth = 2.5;
+    sctx.strokeRect(tl.x, tl.y, br2.x - tl.x, br2.y - tl.y);
+    so.lenses.forEach(function(l){
+      var d = landmarkToDisplay(l, box);
+      sctx.beginPath(); sctx.arc(d.x, d.y, 13, 0, Math.PI * 2);
+      sctx.strokeStyle = "#fbbf24"; sctx.lineWidth = 2.5; sctx.stroke();
+    });
+    if (so.flash){
+      var fd = landmarkToDisplay(so.flash, box);
+      sctx.beginPath(); sctx.arc(fd.x, fd.y, 8, 0, Math.PI * 2);
+      sctx.fillStyle = "#fde68a"; sctx.fill();
+    }
+  }
+  // projected keyboard grid, so alignment can be verified on the camera image
+  if (state.homographyInv){
+    sctx.strokeStyle = "rgba(96,165,250,.5)"; sctx.lineWidth = 1.5;
+    var drawLine = function(pts){
+      sctx.beginPath();
+      pts.forEach(function(uv, i){
+        var p = applyHomography(state.homographyInv, uv[0], uv[1]);
+        var d = landmarkToDisplay({ x: p.u, y: p.v }, box);
+        if (i === 0) sctx.moveTo(d.x, d.y); else sctx.lineTo(d.x, d.y);
+      });
+      sctx.stroke();
+    };
+    /* grid lines at the real row/column boundaries of the rendered
+       keyboard (toolbar + number row + 3 letter rows + bottom row,
+       11 columns), so the overlay can be checked key by key */
+    ensureKeyGeom();
+    var kw = kbwrap.clientWidth || 1, kh = kbwrap.clientHeight || 1;
+    var rowEdges = [0, 1], colEdges = [0, 1];
+    keyEls.forEach(function(el){
+      var g = keyCenter(el);
+      rowEdges.push((g.y - g.h / 2) / kh, (g.y + g.h / 2) / kh);
+      colEdges.push((g.x - g.w / 2) / kw, (g.x + g.w / 2) / kw);
+    });
+    var uniq = function(a){
+      return a.sort(function(x, y){ return x - y; })
+        .filter(function(v, i, arr){ return i === 0 || v - arr[i - 1] > 0.012; });
+    };
+    uniq(rowEdges).forEach(function(v){
+      var pts = []; for (var u = 0; u <= 1.001; u += 0.05) pts.push([u, v]);
+      drawLine(pts);
+    });
+    uniq(colEdges).forEach(function(u2){
+      var pts2 = [];
+      for (var v2 = 0; v2 <= 1.001; v2 += 0.05) pts2.push([u2, v2]);
+      drawLine(pts2);
+    });
+  }
+  if (state.corners.length){
+    sctx.strokeStyle = "rgba(96,165,250,.95)"; sctx.lineWidth = 2.5;
+    sctx.beginPath();
+    state.corners.forEach(function(c, i){
+      var d = landmarkToDisplay(c, box);
+      if (i === 0) sctx.moveTo(d.x, d.y); else sctx.lineTo(d.x, d.y);
+    });
+    if (state.corners.length === 4) sctx.closePath();
+    sctx.stroke();
+    state.corners.forEach(function(c, i){
+      var d = landmarkToDisplay(c, box);
+      sctx.beginPath();
+      sctx.arc(d.x, d.y, 10, 0, Math.PI * 2);
+      sctx.fillStyle = "#2563eb"; sctx.fill();
+      sctx.fillStyle = "#fff"; sctx.font = "bold 11px sans-serif";
+      sctx.textAlign = "center"; sctx.textBaseline = "middle";
+      sctx.fillText(String(i + 1), d.x, d.y);
+    });
+  }
+  if (lm && state.handAngle !== null && !state.homography){
+    var tipD = landmarkToDisplay(lm[tipIdx || 8], box);
+    var rad = ($("mirror").checked ? -state.kbAngle : state.kbAngle) * Math.PI / 180;
+    var L = box.width * 0.32;
+    sctx.strokeStyle = "rgba(251,191,36,.9)"; sctx.lineWidth = 2; sctx.setLineDash([7,6]);
+    sctx.beginPath();
+    sctx.moveTo(tipD.x - Math.cos(rad) * L, tipD.y - Math.sin(rad) * L);
+    sctx.lineTo(tipD.x + Math.cos(rad) * L, tipD.y + Math.sin(rad) * L);
+    sctx.stroke(); sctx.setLineDash([]);
+  }
+}
+async function loopFrames(){
+  if (!state.cameraOn) return;
+  if (!sending && video.readyState >= 2){
+    sending = true;
+    try{ await hands.send({ image: video }); }catch(e){}
+    sending = false;
+  }
+  rafId = requestAnimationFrame(loopFrames);
+}
+function applyAffine(n){
+  if (!state.affine) return n;
+  var a = state.affine;
+  return { nx: a[0]*n.nx + a[1]*n.ny + a[2], ny: a[3]*n.nx + a[4]*n.ny + a[5] };
+}
+function normToPx(n){
+  var m = applyAffine(n), kw = kbwrap.clientWidth, kh = kbwrap.clientHeight;
+  return { x: Math.max(6, Math.min(kw - 6, m.nx * kw)),
+           y: Math.max(6, Math.min(kh - 6, m.ny * kh)), nx: m.nx, ny: m.ny };
+}
+function mapLandmarkToNorm(p, mirrorOn){
+  var nx, ny;
+  if (state.homography){
+    var uv = applyHomography(state.homography, p.x, p.y);
+    nx = uv.u; ny = uv.v;
+  } else {
+    var dx = mirrorOn ? 1 - p.x : p.x, dy = p.y;
+    var rad = -state.kbAngle * Math.PI / 180;
+    var cx = dx - 0.5, cy = dy - 0.5;
+    nx = 0.5 + cx * Math.cos(rad) - cy * Math.sin(rad);
+    ny = 0.5 + (cx * Math.sin(rad) + cy * Math.cos(rad)) * (state.autoAngle ? state.stretchY : 1);
+  }
+  var scale = Number($("scale").value) / 100;
+  nx = 0.5 + (nx - 0.5) * scale + Number($("offx").value) / 100;
+  ny = 0.5 + (ny - 0.5) * scale + Number($("offy").value) / 100;
+  return { nx: nx, ny: ny };
+}
+
+/* ---------- guided 8-key training: learns the systematic offset ---------- */
+var TRAIN_TARGETS = {
+  fa: ["ض","ج","ش","گ","ظ","چ","ا","ن"],
+  en: ["q","p","a","l","z","m","t","b"]
+};
+function fmtKeys(v){ return faNum(v.toFixed(2).replace(".", "٫")); }
+function highlightTrainingTarget(){
+  keyEls.forEach(function(el){ el.classList.remove("target"); });
+  if (!state.training.active) return;
+  var v = state.training.targets[state.training.idx];
+  var el = findKey(v);
+  if (el) el.classList.add("target");
+  var bar = $("trainBar");
+  bar.textContent = "آموزش سریع " + faNum(state.training.idx + 1) + " از " +
+    faNum(state.training.targets.length) + " — کلید «" + v + "» را روی کیبورد واقعی بزن";
+  bar.classList.add("show");
+}
+function startTraining(){
+  if (!state.cameraOn){ toast("اول دوربین را روشن کن تا آموزش با دست واقعی انجام شود"); return; }
+  if (state.numMode){ state.numMode = false; renderKeyboard(); }
+  state.training = { active: true, targets: TRAIN_TARGETS[state.layout].slice(), idx: 0, samples: [] };
+  highlightTrainingTarget();
+  toast("کلید مشخص‌شده را بزن؛ خطای ثابت سیستم یاد گرفته می‌شود");
+}
+function cancelTraining(){
+  state.training.active = false;
+  var bar = $("trainBar");
+  if (bar) bar.classList.remove("show");
+  keyEls.forEach(function(el){ el.classList.remove("target"); });
+}
+function recordTrainingSample(obs){
+  var v = state.training.targets[state.training.idx];
+  var el = findKey(v);
+  if (!el){ cancelTraining(); return; }
+  var c = keyCenter(el);
+  state.training.samples.push({
+    obs: obs,
+    target: { nx: c.x / kbwrap.clientWidth, ny: c.y / kbwrap.clientHeight },
+    label: v
+  });
+  state.training.idx++;
+  if (state.training.idx < state.training.targets.length){ highlightTrainingTarget(); return; }
+  finishTraining();
+}
+function solveLinear(A, b){
+  var n = b.length, M = A.map(function(row, i){ return row.concat([b[i]]); });
+  for (var c = 0; c < n; c++){
+    var piv = c;
+    for (var r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-12) return null;
+    var t = M[c]; M[c] = M[piv]; M[piv] = t;
+    for (var r2 = 0; r2 < n; r2++){
+      if (r2 === c) continue;
+      var f = M[r2][c] / M[c][c];
+      for (var k = c; k <= n; k++) M[r2][k] -= f * M[c][k];
+    }
+  }
+  return M.map(function(row, i){ return row[n] / row[i]; });
+}
+function fitAffine(samples){
+  var ATA = [[0,0,0],[0,0,0],[0,0,0]], bx = [0,0,0], by = [0,0,0];
+  samples.forEach(function(sm){
+    var row = [sm.obs.nx, sm.obs.ny, 1];
+    for (var i = 0; i < 3; i++){
+      for (var j = 0; j < 3; j++) ATA[i][j] += row[i] * row[j];
+      bx[i] += row[i] * sm.target.nx;
+      by[i] += row[i] * sm.target.ny;
+    }
+  });
+  var cx = solveLinear(ATA, bx), cy = solveLinear(ATA, by);
+  if (!cx || !cy) return null;
+  return [cx[0], cx[1], cx[2], cy[0], cy[1], cy[2]];
+}
+function affineResidual(sm, aff){
+  var px = aff ? aff[0]*sm.obs.nx + aff[1]*sm.obs.ny + aff[2] : sm.obs.nx;
+  var py = aff ? aff[3]*sm.obs.nx + aff[4]*sm.obs.ny + aff[5] : sm.obs.ny;
+  return Math.hypot((px - sm.target.nx) * 11, (py - sm.target.ny) * 5);
+}
+function affineError(samples, aff){
+  if (!samples.length) return 0;
+  var sum = 0;
+  samples.forEach(function(sm){ sum += affineResidual(sm, aff); });
+  return sum / samples.length;
+}
+function finishTraining(){
+  var samples = state.training.samples.slice();
+  var aff = fitAffine(samples);
+  if (aff && samples.length >= 6){
+    var residuals = samples.map(function(sm){ return affineResidual(sm, aff); });
+    var med = medianOf(residuals);
+    var worst = Math.max.apply(null, residuals);
+    if (worst > Math.max(0.9, med * 2.4)){
+      samples.splice(residuals.indexOf(worst), 1);
+      aff = fitAffine(samples) || aff;
+    }
+  }
+  var before = affineError(samples, null);
+  var det = aff ? aff[0]*aff[4] - aff[1]*aff[3] : 0;
+  cancelTraining();
+  if (!aff || Math.abs(det) < 0.2 || Math.abs(det) > 5){
+    toast("نمونه‌های آموزش معتبر نبود؛ دوباره تلاش کن");
+    updateCalibStatus();
+    return;
+  }
+  state.affine = aff;
+  state.calibError = { before: before, after: affineError(samples, aff) };
+  updateCalibStatus();
+  toast("آموزش تمام شد؛ خطای میانگین از " + fmtKeys(state.calibError.before) +
+        " به " + fmtKeys(state.calibError.after) + " کلید رسید");
+}
+function updateCalibStatus(){
+  var el = $("calibStatus");
+  if (!el) return;
+  var parts = [];
+  parts.push(state.homography ? "پرسپکتیو فعال" : "پرسپکتیو غیرفعال");
+  if (state.affine && state.calibError)
+    parts.push("اصلاح آموزش فعال · خطا " + fmtKeys(state.calibError.before) +
+               " ← " + fmtKeys(state.calibError.after) + " کلید");
+  el.textContent = parts.join(" · ");
+}
+function updateQuality(primary){
+  var el = $("qualityLine");
+  if (!el) return;
+  if (!primary){ el.textContent = "کیفیت ردیابی: دستی دیده نمی‌شود."; return; }
+  var now = performance.now();
+  var buf = primary.track.buffer.filter(function(p){ return now - p.t < 350; });
+  var jitter = 0;
+  if (buf.length > 2){
+    var mx = 0, my = 0;
+    buf.forEach(function(p){ mx += p.x; my += p.y; });
+    mx /= buf.length; my /= buf.length;
+    var v = 0;
+    buf.forEach(function(p){ v += (p.x-mx)*(p.x-mx) + (p.y-my)*(p.y-my); });
+    jitter = Math.sqrt(v / buf.length);
+  }
+  var stability = Math.max(0, Math.min(100, Math.round(100 - jitter * 4)));
+  el.textContent = "کیفیت ردیابی: " + faNum(Math.round(state.frameFps)) + " فریم/ثانیه · انگشت فعال: " +
+    primary.track.label + " · پایداری نقطه: " + faNum(stability) + "٪" +
+    (state.homography ? " · پرسپکتیو فعال" : " · بدون پرسپکتیو") +
+    (state.affine ? " · اصلاح آموزش‌دیده فعال" : "") +
+    (state.behindCount ? " · " + faNum(state.behindCount) + " انگشت پشت گوشی نادیده گرفته شد" : "");
+}
+function detectDip(f, now){
+  var tr = f.track;
+  if (now < tr.cooldownUntil) return;
+  var inside = tr.nx > -0.04 && tr.nx < 1.04 && tr.ny > -0.04 && tr.ny < 1.04;
+  if (!inside){ tr.zPhase = null; return; }
+  if (!tr.zPhase){
+    if (tr.zVel > 0.10 || (tr.vy > 240 && tr.zVel > 0.03))
+      tr.zPhase = { start: now, z0: tr.z, zMax: tr.z, y0: tr.y, yMax: tr.y };
+    return;
+  }
+  var ph = tr.zPhase;
+  ph.zMax = Math.max(ph.zMax, tr.z);
+  ph.yMax = Math.max(ph.yMax, tr.y);
+  if (now - ph.start > 650){ tr.zPhase = null; return; }
+  var zExc = ph.zMax - ph.z0, yExc = ph.yMax - ph.y0;
+  var reversed = tr.zVel < -0.06 || tr.vy < -140;
+  if (reversed && now - ph.start > 70 && (zExc > 0.022 || (yExc > 16 && zExc > 0.010))){
+    tr.zPhase = null;
+    tr.cooldownUntil = now + 340;
+    commitFromTrack(tr, "dip");
+  }
+}
+/* ---------- behind-the-phone finger filter ----------
+   When the phone is held for typing, the index/middle/ring/pinky curl
+   behind the body and only the thumbs work the front screen. Those
+   grip fingers must never become the typing finger, trigger a pinch
+   or fire a tap. A fingertip is treated as "behind the phone" when
+   several of these agree: it is curled, clustered with the other grip
+   fingertips, almost motionless, pointing back toward the palm, and
+   closer to the rear camera than the thumb (which sits on the far,
+   front side of the phone). An extended, moving index in front of
+   the keyboard scores low on all of them and stays a typing finger,
+   so one-finger typing and pinch still work. Scores are smoothed
+   with hysteresis so a finger does not flicker in and out. */
+var FINGER_JOINTS = { 4:[1,2,3,4], 8:[5,6,7,8], 12:[9,10,11,12], 16:[13,14,15,16], 20:[17,18,19,20] };
+function lmDist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+function fingerExtension(lm, joints){
+  var seg = 0;
+  for (var i = 1; i < joints.length; i++) seg += lmDist(lm[joints[i-1]], lm[joints[i]]);
+  return seg ? lmDist(lm[joints[0]], lm[joints[joints.length - 1]]) / seg : 0;
+}
+function tipSpeed(key, p, now){
+  var buf = state.tipMotion[key] || (state.tipMotion[key] = []);
+  buf.push({ t: now, x: p.x, y: p.y });
+  while (buf.length && now - buf[0].t > 700) buf.shift();
+  if (buf.length < 3 || now - buf[0].t < 250) return null;
+  var first = buf[0], last = buf[buf.length - 1];
+  return Math.hypot(last.x - first.x, last.y - first.y) / Math.max(0.001, (last.t - first.t) / 1000);
+}
+function analyzeHand(lm, hi, now){
+  var handSize = lmDist(lm[0], lm[9]) || 0.2;
+  var palm = { x: 0, y: 0 };
+  [0,5,9,13,17].forEach(function(i){ palm.x += lm[i].x / 5; palm.y += lm[i].y / 5; });
+  var tips = [4,8,12,16,20], ext = {}, speed = {};
+  tips.forEach(function(t){
+    ext[t] = fingerExtension(lm, FINGER_JOINTS[t]);
+    speed[t] = tipSpeed(hi + "-" + t, lm[t], now);
+  });
+  var gripContext = [12,16,20].filter(function(t){ return ext[t] < 0.78; }).length;
+  /* several fingertips on the near plane, in front of the thumb's
+     plane, means the hand is wrapped around the back of the phone
+     even when those fingers lie flat instead of curling */
+  var backPlane = [8,12,16,20].filter(function(t){
+    return (lm[4].z || 0) - (lm[t].z || 0) > 0.04;
+  }).length;
+  var behind = {}, scores = {};
+  [8,12,16,20].forEach(function(t){
+    var score = 0;
+    if (ext[t] < 0.60) score += 2.2;
+    else if (ext[t] < 0.72) score += 1.4;
+    else if (ext[t] < 0.82) score += 0.6;
+    if (ext[t] > 0.88) score -= 1.5;
+    score += gripContext >= 2 ? 1.3 : gripContext === 1 ? 0.5 : 0;
+    var nearest = 9;
+    [8,12,16,20].forEach(function(o){
+      if (o !== t) nearest = Math.min(nearest, lmDist(lm[t], lm[o]));
+    });
+    if (nearest < handSize * 0.38) score += 1.2;
+    else if (nearest < handSize * 0.55) score += 0.5;
+    if (speed[t] !== null){
+      if (speed[t] < 0.035) score += 0.9;
+      else if (speed[t] > 0.22) score -= 1.2;
+      else if (speed[t] > 0.12) score -= 0.5;
+    }
+    /* rear camera: grip fingers are on the near side of the phone,
+       the typing thumb on the far side, so a tip much closer to the
+       camera than the thumb is behind the body */
+    var dz = (lm[4].z || 0) - (lm[t].z || 0);
+    if (dz > 0.07) score += 1.6;
+    else if (dz > 0.04) score += 1.1;
+    else if (dz > 0.02) score += 0.6;
+    else if (dz < -0.03) score -= 0.6;
+    if (dz > 0.04 && backPlane >= 3) score += 1.6;
+    var mcp = FINGER_JOINTS[t][0];
+    if (lmDist(lm[t], palm) < lmDist(lm[mcp], palm) * 0.92) score += 0.8;
+    var key = hi + "-" + t, prev = state.behindState[key];
+    var smooth = prev ? prev.score * 0.72 + score * 0.28 : score;
+    var isBehind = prev && prev.behind ? smooth > 1.7 : smooth >= 3.0;
+    state.behindState[key] = { score: smooth, behind: isBehind };
+    behind[t] = isBehind;
+    scores[t] = smooth;
+  });
+  behind[4] = false; /* the thumb works the front screen */
+  var ignored = 0;
+  [8,12,16,20].forEach(function(t){
+    if (behind[t] && (t === 8 || backPlane >= 2 || behind[8])) ignored++;
+  });
+  return { gripContext: gripContext, behind: behind, scores: scores, ignored: ignored };
+}
+/* ---------- end behind-the-phone finger filter ---------- */
+function onHandResults(results){
+  var box = $("cambox").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (skel.width !== Math.round(box.width * dpr)){
+    skel.width = box.width * dpr; skel.height = box.height * dpr;
+  }
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.clearRect(0, 0, box.width, box.height);
+  var now = performance.now();
+  if (state.lastFrameAt){
+    var fps = 1000 / Math.max(1, now - state.lastFrameAt);
+    state.frameFps = state.frameFps ? state.frameFps * 0.85 + fps * 0.15 : fps;
+  }
+  state.lastFrameAt = now;
+
+  var handsLm = results.multiHandLandmarks || [];
+  if (!handsLm.length){
+    setStatus("on", state.autoScanTimer ? "در حال اسکن پشت گوشی…" : "دستی دیده نمی‌شود");
+    $("pinchFill").style.width = "0%";
+    state.primaryKey = null; state.smoothPx = null;
+    if (now - state.lastHandAt > 900){
+      state.behindState = {}; state.tipMotion = {}; state.behindCount = 0;
+    }
+    hideFinger();
+    drawAngleOverlay(box, null);
+    if (now - state.qualityAt > 500){ state.qualityAt = now; updateQuality(null); }
+    return;
+  }
+  state.lastHandAt = now;
+  /* classify every hand first: fingers behind the phone are ignored
+     everywhere below (drawing, primary finger, pinch, dip, dwell) */
+  var handInfos = handsLm.map(function(lm, hi){ return analyzeHand(lm, hi, now); });
+  state.behindCount = handInfos.reduce(function(sum, h){ return sum + h.ignored; }, 0);
+  var typingTipOf = function(hi){
+    if (state.fingerMode !== "thumb" && !handInfos[hi].behind[8]) return 8;
+    if (state.fingerMode !== "index") return 4;
+    return null;
+  };
+  var hasTypingFinger = handInfos.some(function(h, hi){ return typingTipOf(hi) !== null; });
+  if (!hasTypingFinger)
+    setStatus("on", "انگشت تایپ‌کننده دیده نمی‌شود");
+  else if (state.behindCount > 0)
+    setStatus("on", "انگشت‌های پشت گوشی نادیده گرفته شدند");
+  else
+    setStatus("on", "دست ردیابی می‌شود — " + faNum(handsLm.length) + " دست");
+
+  handsLm.forEach(function(lm, hi){
+    var behind = handInfos[hi].behind;
+    var jointFinger = {};
+    [4,8,12,16,20].forEach(function(t){
+      FINGER_JOINTS[t].forEach(function(j){ jointFinger[j] = t; });
+    });
+    sctx.lineCap = "round";
+    HAND_CONNECTIONS.forEach(function(pair){
+      var f = jointFinger[pair[1]];
+      var typing = (f === 4 || f === 8) && !behind[f] &&
+        !(state.fingerMode === "index" && f === 4) &&
+        !(state.fingerMode === "thumb" && f === 8);
+      sctx.strokeStyle = typing ? "rgba(45,212,191,.9)" : "rgba(148,163,184,.4)";
+      sctx.lineWidth = typing ? 2.5 : 2;
+      var a = landmarkToDisplay(lm[pair[0]], box), b = landmarkToDisplay(lm[pair[1]], box);
+      sctx.beginPath(); sctx.moveTo(a.x, a.y); sctx.lineTo(b.x, b.y); sctx.stroke();
+    });
+    lm.forEach(function(p, i){
+      var d = landmarkToDisplay(p, box);
+      var isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
+      var typing = (i === 4 || i === 8) && !behind[i];
+      sctx.beginPath();
+      sctx.arc(d.x, d.y, typing ? 6 : isTip ? 3 : 3.5, 0, Math.PI * 2);
+      sctx.fillStyle = typing ? (i === 8 ? "#fbbf24" : "#60a5fa")
+        : isTip ? "rgba(148,163,184,.75)" : "rgba(232,240,253,.65)";
+      sctx.fill();
+    });
+  });
+
+  var mirrorOn = $("mirror").checked;
+  var sens = Number($("sens").value) / 100;
+
+  /* angle: damped, slow, stability-gated; only a fallback when no perspective calibration */
+  var angleHand = 0;
+  handInfos.forEach(function(h, hi){
+    if (typingTipOf(hi) !== null && typingTipOf(angleHand) === null) angleHand = hi;
+  });
+  var lm0 = handsLm[angleHand], wrist = lm0[0], midMcp = lm0[9];
+  var disp = function(p){ return { x: mirrorOn ? 1 - p.x : p.x, y: p.y }; };
+  var wristD = disp(wrist), midD = disp(midMcp);
+  var rawAngle = Math.atan2(midD.x - wristD.x, -(midD.y - wristD.y)) * 180 / Math.PI;
+  rawAngle = Math.max(-45, Math.min(45, rawAngle));
+  var wristMove = state._wristPrev
+    ? Math.hypot(wrist.x - state._wristPrev.x, wrist.y - state._wristPrev.y) : 0;
+  state._wristPrev = { x: wrist.x, y: wrist.y };
+  var angleAlpha = wristMove < 0.02 ? 0.08 : 0.03;
+  state.handAngle = state.handAngle === null
+    ? rawAngle : state.handAngle + (rawAngle - state.handAngle) * angleAlpha;
+  if (Math.abs(state.handAngle) < 1.5) state.handAngle = 0;
+  var palmLen = Math.hypot(wrist.x - midMcp.x, wrist.y - midMcp.y);
+  var palmWid = Math.hypot(lm0[5].x - lm0[17].x, lm0[5].y - lm0[17].y) || 0.1;
+  var targetStretch = Math.max(1, Math.min(1.28,
+    1 + (Math.min(1.6, 1.05 / (palmLen / palmWid)) - 1) * 0.55));
+  state.stretchY += (targetStretch - state.stretchY) * 0.08;
+  state.kbAngle = (state.autoAngle ? state.handAngle * 0.65 : 0) + state.manualAngle;
+  updateAngleUI();
+  drawAngleOverlay(box, lm0, typingTipOf(angleHand) || 4);
+
+  /* track thumb + index of both hands */
+  var fingers = [], minPinch = 9;
+  handsLm.forEach(function(lm, hi){
+    var handSize = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y) || 0.2;
+    var pinchDist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y) / handSize;
+    /* a grip index behind the phone must not feed the pinch meter */
+    if (!handInfos[hi].behind[8]) minPinch = Math.min(minPinch, pinchDist);
+    [[4, "شست"], [8, "اشاره"]].forEach(function(spec){
+      if (handInfos[hi].behind[spec[0]]) return;
+      if (state.fingerMode === "index" && spec[0] !== 8) return;
+      if (state.fingerMode === "thumb" && spec[0] !== 4) return;
+      var p = lm[spec[0]];
+      var norm = mapLandmarkToNorm(p, mirrorOn);
+      var px = normToPx(norm);
+      var key = hi + "-" + spec[0];
+      var track = state.fingerTracks[key] || (state.fingerTracks[key] = {
+        buffer: [], pinchClosed: false, cooldownUntil: 0, zPhase: null,
+        speed: 0, vx: 0, vy: 0, zVel: 0
+      });
+      var dt = track.lastT ? Math.max(1, now - track.lastT) / 1000 : 0.033;
+      var rawVx = track.lastT ? (px.x - track.lastX) / dt : 0;
+      var rawVy = track.lastT ? (px.y - track.lastY) / dt : 0;
+      var rawZVel = track.lastT ? ((p.z || 0) - track.lastZ) / dt : 0;
+      track.vx = track.vx * 0.6 + rawVx * 0.4;
+      track.vy = track.vy * 0.6 + rawVy * 0.4;
+      track.zVel = track.zVel * 0.6 + rawZVel * 0.4;
+      track.speed = Math.hypot(track.vx, track.vy);
+      track.nx = norm.nx; track.ny = norm.ny;
+      track.x = px.x; track.y = px.y; track.z = p.z || 0;
+      track.label = spec[1]; track.landmark = spec[0]; track.handIndex = hi;
+      track.pinchDist = pinchDist; track.lastSeen = now;
+      track.buffer.push({ t: now, nx: norm.nx, ny: norm.ny, x: px.x, y: px.y, speed: track.speed });
+      while (track.buffer.length && now - track.buffer[0].t > 700) track.buffer.shift();
+      track.lastX = px.x; track.lastY = px.y; track.lastT = now; track.lastZ = track.z;
+      fingers.push({ key: key, track: track });
+    });
+  });
+  var closeness = Math.max(0, Math.min(1, 1 - minPinch / 0.9));
+  $("pinchFill").style.width = Math.round(closeness * 100) + "%";
+
+  /* primary finger: the active one, with hysteresis so the dot does not flicker */
+  fingers.forEach(function(f){
+    f.activity = f.track.speed + (f.track.landmark === 4 ? 30 : 0);
+  });
+  var current = fingers.filter(function(f){ return f.key === state.primaryKey; })[0];
+  var fastest = fingers.slice().sort(function(a,b){ return b.activity - a.activity; })[0];
+  var primary = (current && fastest && fastest.key !== current.key &&
+                 fastest.activity < current.activity + 260) ? current : (fastest || current);
+  if (primary && primary.key !== state.primaryKey){
+    state.primaryKey = primary.key; state.smoothPx = null;
+  }
+  if (primary){
+    var tx = primary.track.x, ty = primary.track.y;
+    if (!state.smoothPx) state.smoothPx = { x: tx, y: ty };
+    else {
+      var dist = Math.hypot(tx - state.smoothPx.x, ty - state.smoothPx.y);
+      var alpha = Math.max(0.28, Math.min(0.88, 0.28 + dist / 55));
+      state.smoothPx.x += (tx - state.smoothPx.x) * alpha;
+      state.smoothPx.y += (ty - state.smoothPx.y) * alpha;
+    }
+    setFinger(state.smoothPx.x, state.smoothPx.y);
+  } else {
+    /* only grip fingers behind the phone are visible: no cursor, no tap */
+    state.primaryKey = null; state.smoothPx = null;
+    state.dwellKey = null; state.dwellFired = false;
+    hideFinger();
+  }
+
+  /* pinch with hysteresis, per hand; contact point comes from before the pinch */
+  if (state.tapMode !== "dwell"){
+    handsLm.forEach(function(lm, hi){
+      if (handInfos[hi].behind[8]) return;
+      var idxTrack = state.fingerTracks[hi + "-8"];
+      if (!idxTrack || now - (idxTrack.lastSeen || 0) > 120) return;
+      if (!idxTrack.pinchClosed && idxTrack.pinchDist < sens){
+        idxTrack.pinchClosed = true;
+        if (now > idxTrack.cooldownUntil){
+          commitFromTrack(idxTrack, "pinch");
+          idxTrack.cooldownUntil = now + 320;
+        }
+      } else if (idxTrack.pinchClosed && idxTrack.pinchDist > sens + 0.14){
+        idxTrack.pinchClosed = false;
+      }
+    });
+  }
+  /* natural tap (dip) in smart mode; dwell in dwell mode */
+  fingers.forEach(function(f){
+    if (state.tapMode === "smart") detectDip(f, now);
+  });
+  if (state.tapMode === "dwell" && primary){
+    var hot = state.hotKey;
+    if (!hot || state.dwellKey !== hot.value){
+      state.dwellKey = hot ? hot.value : null;
+      state.dwellSince = now; state.dwellFired = false;
+    } else if (!state.dwellFired && now - state.dwellSince > 550){
+      commitFromTrack(primary.track, "dwell");
+      state.dwellFired = true;
+    }
+  }
+  if (now - state.qualityAt > 500){
+    state.qualityAt = now;
+    updateQuality(primary);
+  }
+}
+
+/* ---------------- stage 1: phone-model detection ----------------
+   The second camera looks at the BACK of the phone. From one frame we
+   measure: the body outline and its height/width ratio, the dark lens
+   blobs in the top part (count, arrangement, module shape), a bright
+   flash blob near them, and any mark in the centre (logo area). Those
+   features score each phone family; the winner's keyboard is applied
+   as a preview and the user confirms or corrects it manually before
+   calibration and typing detection unlock. */
+function renderModelGrid(){
+  var grid = $("modelGrid");
+  grid.innerHTML = "";
+  MODELS.forEach(function(m){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "model-btn" + (state.modelId === m.id ? " active" : "");
+    b.dataset.model = m.id;
+    b.appendChild(document.createTextNode(m.name));
+    var sm = document.createElement("small");
+    sm.textContent = KB_NAMES[m.kb];
+    b.appendChild(sm);
+    b.addEventListener("click", function(){ stopAutoScan(); applyModel(m.id, "manual");
+      if (!state.cameraOn) startCamera($("camSelect").value || undefined); });
+    grid.appendChild(b);
+  });
+}
+function resetCalibrationForNewKeyboard(){
+  state.corners = []; state.homography = null; state.homographyInv = null;
+  state.calibrating = false; state.affine = null; state.calibError = null;
+  cancelTraining();
+  $("cambox").classList.remove("calibrating");
+  updateCalibStatus();
+}
+function applyModel(id, source){
+  var m = modelById(id);
+  if (!m) return;
+  var kbChanged = false;
+  if (state.modelId && state.modelId !== id) kbChanged = true;
+  state.modelConfirmed = true;
+  state.modelId = id;
+  var newKb = state.kbOverride === "auto" ? m.kb : state.kbOverride;
+  if (newKb !== state.kbType){ state.kbType = newKb; kbChanged = true; }
+  if (kbChanged) resetCalibrationForNewKeyboard();
+  /* key height follows the model's screen aspect, so the coordinate
+     map is proportional to that phone's display */
+  var keyH = Math.max(50, Math.min(58, Math.round(54 * m.ratio / 2.2)));
+  kbwrap.style.setProperty("--keyH", keyH + "px");
+  state.numMode = false;
+  renderKeyboard();
+  renderModelGrid();
+  $("modelInfo").textContent = m.name + " · " + KB_NAMES[state.kbType];
+  updateFlow();
+}
+function updateFlow(){
+  $("calibBtn").removeAttribute("disabled");
+  $("trainBtn").removeAttribute("disabled");
+}
+
+function analyzePhoneFrame(){
+  var vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  var W = 320, H = Math.max(180, Math.min(440, Math.round(320 * vh / vw)));
+  var cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  var cx = cv.getContext("2d", { willReadFrequently: true });
+  cx.drawImage(video, 0, 0, W, H);
+  var data = cx.getImageData(0, 0, W, H).data;
+  var lum = new Float32Array(W * H);
+  for (var i = 0; i < W * H; i++){
+    lum[i] = 0.299 * data[i*4] + 0.587 * data[i*4+1] + 0.114 * data[i*4+2];
+  }
+  /* background colour from the frame border; the phone is what differs */
+  var br = 0, bg = 0, bb = 0, bn = 0;
+  var sampleBorder = function(x, y){
+    var j = (y * W + x) * 4;
+    br += data[j]; bg += data[j+1]; bb += data[j+2]; bn++;
+  };
+  for (var x = 0; x < W; x += 4){ sampleBorder(x, 1); sampleBorder(x, H - 2); }
+  for (var y = 0; y < H; y += 4){ sampleBorder(1, y); sampleBorder(W - 2, y); }
+  br /= bn; bg /= bn; bb /= bn;
+  var colCount = new Int32Array(W), rowCount = new Int32Array(H), maskTotal = 0;
+  for (var yy = 0; yy < H; yy++){
+    for (var xx = 0; xx < W; xx++){
+      var k = (yy * W + xx) * 4;
+      var diff = Math.abs(data[k] - br) + Math.abs(data[k+1] - bg) + Math.abs(data[k+2] - bb);
+      if (diff > 66){ colCount[xx]++; rowCount[yy]++; maskTotal++; }
+    }
+  }
+  var span = function(counts, n, thresh){
+    var a = -1, b = -1;
+    for (var t = 0; t < n; t++) if (counts[t] > thresh){ if (a < 0) a = t; b = t; }
+    return [a, b];
+  };
+  var xs = span(colCount, W, H * 0.05), ys = span(rowCount, H, W * 0.05);
+  var box = null, aspect = null, boxReliable = false;
+  if (xs[0] >= 0 && ys[0] >= 0){
+    var bw = xs[1] - xs[0], bh = ys[1] - ys[0];
+    if (bw > W * 0.14 && bw < W * 0.94 && bh > H * 0.24){
+      box = { x0: xs[0], y0: ys[0], x1: xs[1], y1: ys[1] };
+      aspect = bh / Math.max(bw, 1);
+      if (aspect < 1) aspect = 1 / aspect; /* phone may lie sideways */
+      boxReliable = aspect > 1.7 && aspect < 2.6;
+    }
+  }
+  if (!box) box = { x0: W * 0.08, y0: H * 0.04, x1: W * 0.92, y1: H * 0.96 };
+  var boxW = box.x1 - box.x0, boxH = box.y1 - box.y0, boxArea = boxW * boxH;
+
+  /* connected components on a half-resolution mask */
+  function components(testFn, region){
+    var gw = Math.floor(W / 2), gh = Math.floor(H / 2);
+    var seen = new Uint8Array(gw * gh), out = [];
+    var inside = function(gx, gy){
+      var px = gx * 2, py = gy * 2;
+      if (px < region.x0 || px > region.x1 || py < region.y0 || py > region.y1) return false;
+      return testFn(px, py, lum[py * W + px]);
+    };
+    for (var gy = 0; gy < gh; gy++){
+      for (var gx = 0; gx < gw; gx++){
+        var idx = gy * gw + gx;
+        if (seen[idx] || !inside(gx, gy)){ seen[idx] = 1; continue; }
+        var stack = [[gx, gy]]; seen[idx] = 1;
+        var n = 0, minx = gx, maxx = gx, miny = gy, maxy = gy, sumx = 0, sumy = 0;
+        while (stack.length){
+          var cur = stack.pop(), px2 = cur[0], py2 = cur[1];
+          n++; sumx += px2; sumy += py2;
+          if (px2 < minx) minx = px2; if (px2 > maxx) maxx = px2;
+          if (py2 < miny) miny = py2; if (py2 > maxy) maxy = py2;
+          var nb = [[px2+1,py2],[px2-1,py2],[px2,py2+1],[px2,py2-1]];
+          for (var q = 0; q < 4; q++){
+            var nx = nb[q][0], ny = nb[q][1];
+            if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+            var ni = ny * gw + nx;
+            if (seen[ni]) continue;
+            seen[ni] = 1;
+            if (inside(nx, ny)) stack.push([nx, ny]);
+          }
+        }
+        out.push({
+          area: n * 4, cx: (sumx / n) * 2, cy: (sumy / n) * 2,
+          w: (maxx - minx + 1) * 2, h: (maxy - miny + 1) * 2
+        });
+      }
+    }
+    return out;
+  }
+
+  /* lens candidates: dark, roundish blobs in the top part of the body */
+  var topRegion = { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y0 + boxH * 0.45 };
+  var meanTop = 0, meanN = 0;
+  for (var my = Math.floor(topRegion.y0); my < topRegion.y1; my += 3)
+    for (var mx = Math.floor(box.x0); mx < box.x1; mx += 3){ meanTop += lum[my * W + mx]; meanN++; }
+  meanTop /= Math.max(meanN, 1);
+  var darkThr = Math.min(100, Math.max(42, meanTop - 52));
+  var lenses = components(function(px, py, l){ return l < darkThr; }, topRegion)
+    .filter(function(c){
+      var ratio = c.w / Math.max(c.h, 1);
+      return c.area > boxArea * 0.0009 && c.area < boxArea * 0.04 &&
+             ratio > 0.5 && ratio < 2.0 && c.area / (c.w * c.h) > 0.38;
+    })
+    .sort(function(a, b){ return b.area - a.area; });
+  var dedup = [];
+  lenses.forEach(function(c){
+    var dup = dedup.some(function(d){ return Math.hypot(d.cx - c.cx, d.cy - c.cy) < boxW * 0.07; });
+    if (!dup && dedup.length < 6) dedup.push(c);
+  });
+  lenses = dedup.map(function(c){
+    return { cx: c.cx, cy: c.cy, area: c.area,
+             nx: (c.cx - box.x0) / boxW, ny: (c.cy - box.y0) / boxH };
+  }).sort(function(a, b){ return a.ny - b.ny || a.nx - b.nx; });
+
+  /* flash: small bright blob near the lens cluster */
+  var flash = null;
+  if (lenses.length){
+    var bright = components(function(px, py, l){ return l > 212; }, topRegion)
+      .filter(function(c){ return c.area > boxArea * 0.0004 && c.area < boxArea * 0.012; });
+    bright.forEach(function(c){
+      var near = lenses.some(function(l){ return Math.hypot(l.cx - c.cx, l.cy - c.cy) < boxW * 0.42; });
+      if (near && (!flash || c.area > flash.area))
+        flash = { cx: c.cx, cy: c.cy, nx: (c.cx - box.x0) / boxW, ny: (c.cy - box.y0) / boxH };
+    });
+  }
+  /* centre mark (logo area): any distinct blob mid-body */
+  var centreMark = components(function(px, py, l){ return Math.abs(l - meanTop) > 58; },
+      { x0: box.x0 + boxW * 0.3, y0: box.y0 + boxH * 0.34, x1: box.x0 + boxW * 0.7, y1: box.y0 + boxH * 0.68 })
+    .some(function(c){ return c.area > boxArea * 0.001 && c.area < boxArea * 0.02; });
+
+  /* arrangement of the lenses */
+  var n = lenses.length, arrangement = "نامشخص";
+  var spreadX = 0, spreadY = 0, clusterCx = 0.5;
+  if (n){
+    var nxs = lenses.map(function(l){ return l.nx; }), nys = lenses.map(function(l){ return l.ny; });
+    spreadX = Math.max.apply(null, nxs) - Math.min.apply(null, nxs);
+    spreadY = Math.max.apply(null, nys) - Math.min.apply(null, nys);
+    clusterCx = nxs.reduce(function(a, b){ return a + b; }, 0) / n;
+  }
+  if (n >= 2 && spreadX > 0.42 && spreadY < 0.09) arrangement = "bar";
+  else if (n === 3 && spreadX > 0.1 && spreadX < 0.42 && spreadY > 0.05 && spreadY < 0.3) arrangement = "triangle";
+  else if (n === 2 && spreadX > 0.09 && spreadY > 0.035) arrangement = "diagonal";
+  else if (n >= 3 && spreadX < 0.13 && spreadY > 0.1) arrangement = "vertical";
+  else if (n >= 3 && spreadX < 0.45 && clusterCx < 0.48) arrangement = "module-topleft";
+  else if (n === 2 && spreadX < 0.13) arrangement = "vertical-pair";
+  else if (n === 1) arrangement = "single";
+  else if (n >= 4) arrangement = "module-topleft";
+
+  var scores = {};
+  MODELS.forEach(function(m){ scores[m.id] = 0.4; });
+  var add = function(id, pts){ scores[id] += pts; };
+  if (arrangement === "triangle"){ add("iphone-pro", 5); add("xiaomi", 1); }
+  else if (arrangement === "diagonal"){ add("iphone", 5); add("galaxy-a", 0.6); }
+  else if (arrangement === "vertical"){ add("galaxy-s", 3.4); add("galaxy-a", 2.6); add("redmi-note", 1.6); add("iphone", 0.4); }
+  else if (arrangement === "vertical-pair"){ add("iphone", 2.4); add("galaxy-a", 1.6); add("redmi-note", 1); }
+  else if (arrangement === "bar"){ add("pixel", 5.5); }
+  else if (arrangement === "module-topleft"){ add("redmi-note", 3.6); add("xiaomi", 2.4); add("galaxy-a", 2); add("iphone-pro", 0.8); }
+  else if (arrangement === "single"){ add("xiaomi", 1.6); add("android", 1.4); }
+  if (flash && arrangement === "triangle") add("iphone-pro", 1.2);
+  if (flash && arrangement === "bar") add("pixel", 0.8);
+  if (centreMark){ add("iphone-pro", 0.35); add("iphone", 0.35); }
+  if (boxReliable && aspect){
+    MODELS.forEach(function(m){
+      var d = Math.abs(aspect - m.ratio);
+      scores[m.id] += Math.max(0, 1.1 - d * 7);
+    });
+  }
+  var ranked = MODELS.map(function(m){ return { id: m.id, score: scores[m.id] }; })
+    .sort(function(a, b){ return b.score - a.score; });
+  var quality = (boxReliable ? 1 : 0) + (n >= 2 ? 1 : 0) + (arrangement !== "نامشخص" ? 1 : 0);
+  var cap = quality >= 3 ? 92 : quality === 2 ? 74 : quality === 1 ? 55 : 38;
+  var top = ranked[0].score, sumExp = 0;
+  ranked.forEach(function(r){ r.exp = Math.exp(r.score - top); sumExp += r.exp; });
+  ranked.forEach(function(r){
+    r.conf = Math.max(2, Math.min(cap, Math.round(100 * r.exp / sumExp * (cap / 92) + (r === ranked[0] ? cap * 0.18 : 0))));
+  });
+  if (ranked[0].conf > cap) ranked[0].conf = cap;
+
+  var arrangementFa = {
+    "triangle": "سه لنز مثلثی در ماژول مربعی", "diagonal": "دو لنز قطری",
+    "vertical": "لنزها در یک ستون عمودی", "vertical-pair": "دو لنز عمودی",
+    "bar": "لنزها در نوار افقی بالای بدنه", "module-topleft": "ماژول دوربین بزرگ در بالا ـ چپ",
+    "single": "یک لنز شاخص", "نامشخص": "چیدمان لنزها واضح دیده نشد"
+  }[arrangement];
+  var features = [];
+  features.push(boxReliable
+    ? "نسبت طول به عرض بدنه حدود " + faNum(aspect.toFixed(2).replace(".", "٫")) + " اندازه‌گیری شد."
+    : "بدنه کامل و جدا از پس‌زمینه دیده نشد؛ نسبت ابعاد قابل اعتماد نیست. گوشی را روی سطحی با رنگ متفاوت بگذار و کل بدنه را در کادر بگیر.");
+  features.push(n
+    ? faNum(n) + " لنز در بالای بدنه پیدا شد؛ چیدمان: " + arrangementFa + "."
+    : "لنزی در بالای بدنه پیدا نشد؛ نور را بیشتر کن و ماژول دوربین را رو به دوربین دوم بگیر.");
+  features.push(flash ? "فلش کنار ماژول دوربین دیده شد." : "فلش واضحی کنار ماژول دیده نشد.");
+  features.push(centreMark
+    ? "نشانه‌ای در مرکز پشت گوشی (جای لوگو) دیده شد، ولی خواندن خود لوگو از این فاصله ممکن نیست."
+    : "لوگوی خوانایی در مرکز پشت گوشی دیده نشد؛ اگر لوگو واضح است، از روی همان مدل را از فهرست اصلاح کن.");
+
+  state.scanOverlay = {
+    until: performance.now() + 6000,
+    box: { x0: box.x0 / W, y0: box.y0 / H, x1: box.x1 / W, y1: box.y1 / H },
+    lenses: lenses.map(function(l){ return { x: l.cx / W, y: l.cy / H }; }),
+    flash: flash ? { x: flash.cx / W, y: flash.cy / H } : null
+  };
+  return { ranked: ranked, features: features, lensCount: n, arrangement: arrangement };
+}
+
+function renderGuess(result){
+  var box = $("guessBox");
+  box.innerHTML = "";
+  var title = document.createElement("p");
+  title.className = "sub";
+  title.style.margin = "12px 0 4px";
+  title.textContent = "نتیجه‌ی اسکن:";
+  box.appendChild(title);
+  result.ranked.slice(0, 3).forEach(function(r){
+    var m = modelById(r.id);
+    var row = document.createElement("div"); row.className = "cand";
+    var ch = document.createElement("div"); ch.className = "ch";
+    ch.style.width = "auto"; ch.style.padding = "0 12px"; ch.style.fontSize = "14px";
+    ch.textContent = m.name;
+    var bar = document.createElement("div"); bar.className = "bar";
+    var fill = document.createElement("i"); fill.style.width = r.conf + "%"; bar.appendChild(fill);
+    var pc = document.createElement("div"); pc.className = "pc";
+    pc.textContent = faNum(r.conf) + "٪";
+    row.appendChild(ch); row.appendChild(bar); row.appendChild(pc);
+    box.appendChild(row);
+  });
+  if (result.ranked[0].conf < 60){
+    var warn = document.createElement("div");
+    warn.className = "guess-warn";
+    warn.textContent = "اطمینان کم است (" + faNum(result.ranked[0].conf) + "٪)؛ مدل را از فهرست اصلاح کن.";
+    box.appendChild(warn);
+  }
+}
+function stopAutoScan(){
+  if (state.autoScanTimer){ clearInterval(state.autoScanTimer); state.autoScanTimer = null; }
+}
+function autoScanStep(){
+  if (!state.cameraOn){ stopAutoScan(); return; }
+  var result = analyzePhoneFrame();
+  if (!result) return;
+  state.autoScanTries++;
+  if (result.ranked[0].conf >= 55 || state.autoScanTries >= 16){
+    stopAutoScan();
+    state.modelGuess = result;
+    renderGuess(result);
+    applyModel(result.ranked[0].id, "guess");
+    var m = modelById(result.ranked[0].id);
+    toast(m.name + " · " + KB_NAMES[state.kbType] + " — تایپ کن");
+  }
+}
+async function scanPhone(){
+  if (!state.cameraOn){
+    await startCamera($("camSelect").value || undefined);
+    if (!state.cameraOn) return;
+  }
+  stopAutoScan();
+  state.autoScanTries = 0;
+  setStatus("on", "در حال اسکن پشت گوشی…");
+  state.autoScanTimer = setInterval(autoScanStep, 700);
+  autoScanStep();
+}
+
+/* ---------------- controls ---------------- */
+$("scanBtn").addEventListener("click", scanPhone);
+$("kbSeg").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  state.kbOverride = b.dataset.kb;
+  Array.prototype.forEach.call(this.children, function(x){ x.classList.toggle("active", x === b); });
+  if (state.modelId){
+    applyModel(state.modelId, "manual");
+    toast("کیبورد عوض شد");
+  } else if (state.kbOverride !== "auto"){
+    state.kbType = state.kbOverride;
+    renderKeyboard();
+    toast(KB_NAMES[state.kbType]);
+  }
+});
+$("camBtn").addEventListener("click", function(){
+  if (state.cameraOn) stopCamera();
+  else startCamera($("camSelect").value || undefined);
+});
+$("switchCamBtn").addEventListener("click", async function(){
+  if (!state.cameraOn){ startCamera(); return; }
+  if (state.cameras.length < 2){ toast("فقط یک دوربین پیدا شد"); return; }
+  var idx = state.cameras.findIndex(function(d){ return d.deviceId === state.cameraId; });
+  var next = state.cameras[(idx + 1) % state.cameras.length];
+  await startCamera(next.deviceId);
+  toast("دوربین عوض شد");
+});
+$("camSelect").addEventListener("change", function(){
+  if (state.cameraOn && this.value && this.value !== state.cameraId) startCamera(this.value);
+});
+$("mirror").addEventListener("change", applyMirror);
+$("autoAngle").addEventListener("change", function(){
+  state.autoAngle = this.checked;
+  if (!state.autoAngle){ state.kbAngle = state.manualAngle; }
+  updateAngleUI();
+  toast(state.autoAngle ? "هماهنگ‌سازی خودکار با زاویه روشن شد" : "زاویه‌ی دستی اعمال می‌شود");
+});
+$("angleManual").addEventListener("input", function(){
+  state.manualAngle = Number(this.value);
+  if (!state.autoAngle) state.kbAngle = state.manualAngle;
+  updateAngleUI();
+});
+var CORNER_NAMES = ["بالا ـ چپ", "بالا ـ راست", "پایین ـ راست", "پایین ـ چپ"];
+$("calibBtn").addEventListener("click", function(){
+  if (!state.cameraOn){ toast("اول دوربین پشتی را روشن کن تا کیبورد در تصویر دیده شود"); return; }
+  state.calibrating = true;
+  state.corners = []; state.homography = null; state.homographyInv = null;
+  $("cambox").classList.add("calibrating");
+  $("calibHint").innerHTML = "<b>گوشه‌ی ۱ از ۴:</b> روی تصویر دوربین، گوشه‌ی «" + CORNER_NAMES[0] + "» کیبورد واقعی را لمس کن.";
+});
+$("cambox").addEventListener("click", function(e){
+  if (!state.calibrating) return;
+  var r = this.getBoundingClientRect();
+  var dx = e.clientX - r.left, dy = e.clientY - r.top;
+  if ($("mirror").checked) dx = r.width - dx;
+  state.corners.push(displayToLandmark(dx, dy, r));
+  if (state.corners.length < 4){
+    $("calibHint").innerHTML = "<b>گوشه‌ی " + faNum(state.corners.length + 1) + " از ۴:</b> گوشه‌ی «" + CORNER_NAMES[state.corners.length] + "» کیبورد را لمس کن.";
+    return;
+  }
+  state.calibrating = false;
+  $("cambox").classList.remove("calibrating");
+  state.homography = computeHomography(state.corners);
+  updateHomographyInv();
+  if (state.homography){
+    $("calibHint").innerHTML = "<b>کالیبراسیون فعال شد.</b>";
+    updateCalibStatus();
+    updateFlow();
+    toast("کالیبراسیون چهارگوشه انجام شد");
+  } else {
+    state.corners = []; state.homographyInv = null;
+    $("calibHint").innerHTML = "<b>گوشه‌ها معتبر نبودند؛</b> دوباره تلاش کن.";
+    updateCalibStatus();
+  }
+});
+var dragCorner = -1;
+$("cambox").addEventListener("pointerdown", function(e){
+  if (state.calibrating || state.corners.length !== 4) return;
+  var r = this.getBoundingClientRect();
+  var dx = e.clientX - r.left, dy = e.clientY - r.top;
+  if ($("mirror").checked) dx = r.width - dx;
+  var best = -1, bestD = 1e9;
+  state.corners.forEach(function(c, i){
+    var d = landmarkToDisplay(c, r);
+    var dist = Math.hypot(dx - d.x, dy - d.y);
+    if (dist < bestD){ bestD = dist; best = i; }
+  });
+  if (bestD < 36){
+    dragCorner = best;
+    try { this.setPointerCapture(e.pointerId); } catch(err){}
+    e.preventDefault();
+  }
+});
+$("cambox").addEventListener("pointermove", function(e){
+  if (dragCorner < 0) return;
+  var r = this.getBoundingClientRect();
+  var dx = e.clientX - r.left, dy = e.clientY - r.top;
+  if ($("mirror").checked) dx = r.width - dx;
+  var lm = displayToLandmark(dx, dy, r);
+  state.corners[dragCorner] = {
+    x: Math.max(0, Math.min(1, lm.x)),
+    y: Math.max(0, Math.min(1, lm.y))
+  };
+  state.homography = computeHomography(state.corners);
+  updateHomographyInv();
+});
+window.addEventListener("pointerup", function(){
+  if (dragCorner >= 0){ dragCorner = -1; updateCalibStatus(); }
+});
+$("trainBtn").addEventListener("click", function(){
+  if (state.training.active){ cancelTraining(); toast("آموزش لغو شد"); }
+  else startTraining();
+});
+$("fingerSeg").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  state.fingerMode = b.dataset.finger;
+  state.primaryKey = null; state.smoothPx = null;
+  Array.prototype.forEach.call(this.children, function(x){ x.classList.toggle("active", x === b); });
+});
+["scale","offx","offy"].forEach(function(id){
+  $(id).addEventListener("input", function(){
+    if (state.affine){ state.affine = null; state.calibError = null; updateCalibStatus(); }
+  });
+});
+$("angleResetBtn").addEventListener("click", function(){
+  state.corners = []; state.homography = null; state.homographyInv = null;
+  state.calibrating = false; state.affine = null; state.calibError = null;
+  cancelTraining();
+  state.handAngle = null; state.stretchY = 1;
+  state.kbAngle = state.manualAngle;
+  $("cambox").classList.remove("calibrating");
+  $("calibHint").innerHTML = "";
+  updateAngleUI();
+  updateCalibStatus();
+  updateFlow();
+  toast("کالیبراسیون و آموزش بازنشانی شد");
+});
+window.addEventListener("deviceorientation", function(e){
+  if (e.beta === null || e.beta === undefined) return;
+  $("tiltTxt").textContent = "شیب دستگاه دوربین: جلو/عقب " + faNum(Math.round(e.beta)) + "°، چپ/راست " + faNum(Math.round(e.gamma || 0)) + "°";
+});
+$("demoBtn").addEventListener("click", runDemo);
+$("clearBtn").addEventListener("click", function(){
+  state.demoToken++; state.demoRunning = false;
+  $("demoBtn").removeAttribute("disabled");
+  state.raw = ""; state.text = ""; state.taps = []; state.confSum = 0;
+  state.wordTaps = []; state.wordLocked = false;
+  renderText(); renderStats();
+  toast("متن پاک شد");
+});
+$("copyBtn").addEventListener("click", async function(){
+  if (!state.text.trim()){ toast("متنی برای کپی نیست"); return; }
+  try{ await navigator.clipboard.writeText(state.text); toast("متن کپی شد"); }
+  catch(e){ toast("کپی ممکن نشد"); }
+});
+$("layoutSeg").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  state.layout = b.dataset.layout; state.numMode = false;
+  state.wordTaps = []; state.wordLocked = false; cancelTraining();
+  Array.prototype.forEach.call(this.children, function(x){ x.classList.toggle("active", x === b); });
+  renderKeyboard(); renderSuggests();
+});
+$("tapSeg").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  state.tapMode = b.dataset.tap;
+  Array.prototype.forEach.call(this.children, function(x){ x.classList.toggle("active", x === b); });
+});
+function bindRange(id, outId, fmt){
+  var el = $(id);
+  var update = function(){ $(outId).textContent = fmt(Number(el.value)); };
+  el.addEventListener("input", update); update();
+}
+bindRange("sens", "sensOut", function(v){ return v < 34 ? "کم" : v < 52 ? "متوسط" : "زیاد"; });
+bindRange("scale", "scaleOut", function(v){ return faNum((v/100).toFixed(1).replace(".", "٫")) + "×"; });
+bindRange("offx", "offxOut", function(v){ return faNum(v); });
+bindRange("offy", "offyOut", function(v){ return faNum(v); });
+bindRange("angleManual", "angleManualOut", function(v){ return faNum(v) + "°"; });
+
+renderKeyboard();
+renderText();
+renderStats();
+renderModelGrid();
+updateFlow();
+applyMirror();
+updateAngleUI();
+updateCalibStatus();
+})();
+</script>
+</body>
+</html>
